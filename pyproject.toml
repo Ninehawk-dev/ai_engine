@@ -1,0 +1,39 @@
+[build-system]
+requires = ["setuptools>=65"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ai-engine"
+version = "0.1.0"
+description = "Copy-detection pattern engine: label generation, colour-matrix codes, and photo verification."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "numpy",
+    "opencv-python-headless",
+    "zxing-cpp",
+    "pylibdmtx",
+    "matplotlib",
+    "reportlab",
+]
+
+# The modules are imported by plain name (import cdp_engine, import matrix_code, ...),
+# exactly as the server has always imported them.
+[tool.setuptools]
+package-dir = { "" = "algorithm" }
+py-modules = [
+    "calibration",
+    "cdp_analytics",
+    "cdp_engine",
+    "dm_color_config",
+    "matrix_code",
+    "matrix_core",
+    "matrix_label",
+    "matrix_reader",
+    "seam_band",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["algorithm"]
+filterwarnings = ["ignore::DeprecationWarning"]

@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+.pytest_cache/
+build/
+dist/
+*.egg-info/
+
+# Secrets
+.env
+.env.local
+*.pem
+
+# Generated reports
+*.pdf
+
+# Scratch and debug output
+scratch/
+debug_images/
+debugging/
+archive/
+
+# Research experiments: keep the scripts, drop the generated output
+research/experiments/*
+!research/experiments/*.py
+!research/experiments/*.md
