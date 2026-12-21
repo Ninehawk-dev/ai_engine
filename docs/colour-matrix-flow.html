@@ -1,0 +1,1518 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How a colour-matrix label is made and checked</title>
+<style>
+  :root {
+    --paper: #f2efe7; --plate: #fffdf8; --ink: #15171c; --soft: #5a5d65; --rule: rgba(21, 23, 28, .18);
+    --hi: #ffd84d; --on-hi: #15171c;
+    --red: #ed1c24; --green: #00a651; --blue: #2e3192;
+    --d1: #b98900; --d2: #d4267a; --d3: #0095c8;
+    --display: Bahnschrift, "DIN Alternate", "Arial Narrow", "Segoe UI", system-ui, sans-serif;
+    --body: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+    --mono: "Cascadia Mono", Consolas, ui-monospace, "SF Mono", Menlo, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --paper: #121317; --plate: #1a1c21; --ink: #eceae4; --soft: #a2a49d; --rule: rgba(236, 234, 228, .2); --blue: #5b60d6; --d1: #e0b030; --d2: #f0589f; --d3: #35b8e8; }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; scroll-padding-top: 76px; }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.55 var(--body); }
+  h1, h2, h3 { font-family: var(--display); font-stretch: 85%; letter-spacing: .01em; line-height: 1.1; margin: 0; text-wrap: balance; }
+  p { margin: 0 0 .8em; max-width: 68ch; }
+  code, .mono { font-family: var(--mono); font-size: .86em; }
+  button, input { font: inherit; color: inherit; }
+  :focus-visible { outline: 3px solid var(--hi); outline-offset: 2px; }
+
+  /* Press control strip: the label's own inks, as on the edge of a proof sheet */
+  .strip { display: flex; height: 10px; }
+  .strip i { flex: 1; }
+
+  .bar { position: sticky; top: 0; z-index: 5; background: var(--paper); border-bottom: 1px solid var(--ink); }
+  .bar-in { max-width: 1160px; margin: 0 auto; padding: 8px 20px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; }
+  .bar label { font-size: .8rem; color: var(--soft); display: flex; align-items: center; gap: 8px; }
+  .bar input[type=number] { width: 9.5em; padding: 5px 8px; background: var(--plate); border: 1px solid var(--ink); font-family: var(--mono); font-size: .95rem; }
+  .btn { padding: 5px 12px; background: var(--plate); border: 1px solid var(--ink); cursor: pointer; font-size: .85rem; }
+  .btn:hover { background: var(--hi); color: var(--on-hi); }
+  .dots { display: flex; gap: 3px; margin-left: auto; overflow-x: auto; }
+  .dots a { font: 600 .72rem var(--mono); min-width: 22px; padding: 3px 0; text-align: center; text-decoration: none; color: var(--soft); border: 1px solid var(--rule); }
+  .dots a.sep { margin-left: 8px; }
+  .dots a.on { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+
+  main { max-width: 1160px; margin: 0 auto; padding: 0 20px 80px; }
+  header.top { padding: 44px 0 8px; }
+  .eyebrow { font: 600 .74rem var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--soft); }
+  h1 { font-size: clamp(2.2rem, 5vw, 3.6rem); margin: 10px 0 14px; max-width: 18ch; }
+  .lede { font-size: 1.1rem; max-width: 60ch; }
+  .truth { margin: 22px 0 0; padding: 14px 18px; border: 1px solid var(--ink); background: var(--plate); max-width: 820px; font-size: .92rem; }
+  .truth dl { margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; }
+  .truth dt { font: 600 .74rem var(--mono); letter-spacing: .08em; text-transform: uppercase; padding-top: 3px; }
+  .truth dd { margin: 0; }
+
+  .part { margin: 64px 0 6px; padding-top: 14px; border-top: 4px solid var(--ink); display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 20px; }
+  .part h2 { font-size: 1.9rem; }
+  .part p { margin: 0; color: var(--soft); }
+
+  .step { padding: 34px 0 6px; }
+  .slug { display: flex; align-items: baseline; gap: 14px; margin-bottom: 10px; }
+  .slug .n { font: 700 2.5rem/1 var(--display); font-stretch: 75%; min-width: 1.5em; }
+  .slug .n small { font: 500 .7rem var(--mono); color: var(--soft); margin-left: 3px; }
+  .slug h3 { font-size: 1.5rem; }
+
+  .plate { position: relative; background: var(--plate); border: 1px solid var(--rule); padding: 20px; margin: 16px 0 8px; }
+  .plate::before { content: ""; position: absolute; inset: -9px; pointer-events: none; background:
+    linear-gradient(var(--ink), var(--ink)) 9px 0 / 1px 6px no-repeat, linear-gradient(var(--ink), var(--ink)) 0 9px / 6px 1px no-repeat,
+    linear-gradient(var(--ink), var(--ink)) calc(100% - 9px) 0 / 1px 6px no-repeat, linear-gradient(var(--ink), var(--ink)) 100% 9px / 6px 1px no-repeat,
+    linear-gradient(var(--ink), var(--ink)) 9px 100% / 1px 6px no-repeat, linear-gradient(var(--ink), var(--ink)) 0 calc(100% - 9px) / 6px 1px no-repeat,
+    linear-gradient(var(--ink), var(--ink)) calc(100% - 9px) 100% / 1px 6px no-repeat, linear-gradient(var(--ink), var(--ink)) 100% calc(100% - 9px) / 6px 1px no-repeat; }
+  .cap { font-size: .86rem; color: var(--soft); margin: 10px 0 0; max-width: 74ch; }
+  .cap b, .cap strong { color: var(--ink); }
+
+  .bytes { display: flex; flex-wrap: wrap; gap: 4px; }
+  .byte { font: 500 .8rem/1 var(--mono); min-width: 2.2em; padding: 6px 4px; text-align: center; border: 1px solid var(--ink); background: transparent; }
+  button.byte { cursor: pointer; }
+  .byte.head { background: var(--ink); color: var(--paper); }
+  .byte.id { font-weight: 700; }
+  .byte.tag { background: var(--hi); color: var(--on-hi); }
+  .byte.par { color: var(--soft); border-color: var(--rule); }
+  .byte.sel { box-shadow: 0 0 0 3px var(--hi), 0 0 0 4px var(--ink); position: relative; z-index: 1; }
+  .byte.missing { background: repeating-linear-gradient(45deg, transparent 0 3px, var(--rule) 3px 6px); color: var(--soft); }
+  .byte.fixed { background: var(--hi); color: var(--on-hi); border-color: var(--ink); font-weight: 700; }
+  .byte.plain { border-color: var(--rule); }
+  .key { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 12px; font-size: .84rem; color: var(--soft); }
+  .key span { display: inline-flex; align-items: center; gap: 6px; }
+  .key .byte { min-width: 1.4em; padding: 4px; font-size: .7rem; }
+  .sw { width: 14px; height: 14px; display: inline-block; border: 1px solid var(--rule); }
+
+  .pipe { display: flex; flex-wrap: wrap; align-items: stretch; gap: 6px; margin-top: 16px; }
+  .pipe > div { border: 1px solid var(--rule); padding: 8px 12px; min-width: 96px; }
+  .pipe .lab { font: 600 .66rem var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--soft); display: block; margin-bottom: 4px; }
+  .pipe .val { font: 600 1.05rem var(--mono); }
+  .pipe .arrow { border: 0; min-width: 0; padding: 0 2px; display: flex; align-items: center; color: var(--soft); font-size: 1.2rem; }
+  .cells { display: flex; gap: 3px; }
+  .cells i { width: 24px; height: 24px; display: block; }
+
+  .grids { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 22px; }
+  .grids figure { margin: 0; }
+  .grids figcaption { font: 600 .72rem var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--soft); margin-bottom: 6px; }
+  svg.grid { width: 100%; height: auto; display: block; shape-rendering: crispEdges; }
+
+  .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 24px; align-items: start; }
+  table { border-collapse: collapse; font-size: .9rem; }
+  th, td { text-align: left; padding: 5px 14px 5px 0; border-bottom: 1px solid var(--rule); }
+  th { font: 600 .68rem var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--soft); }
+  td.num { font-family: var(--mono); text-align: right; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; margin-right: 6px; }
+  canvas { max-width: 100%; display: block; }
+  #c3d { width: 100%; aspect-ratio: 4 / 3; cursor: grab; touch-action: pan-y; }
+  .big { font: 700 2rem/1 var(--display); }
+
+  .sum { display: flex; flex-wrap: wrap; gap: 6px; align-items: stretch; }
+  .sum > div { border: 1px solid var(--rule); padding: 8px 12px; }
+  .sum .op { border: 0; padding: 0 2px; display: flex; align-items: center; color: var(--soft); }
+  .seed { display: grid; grid-template-columns: repeat(4, max-content); gap: 4px; margin-top: 12px; }
+  .seed span { font: 600 .92rem var(--mono); padding: 6px 9px; border: 1px solid var(--ink); }
+  .via { margin: 14px 0 4px; font-size: .9rem; display: flex; align-items: center; gap: 10px; }
+  .via::before { content: "↓"; font-size: 1.3rem; color: var(--soft); }
+  .lock { font: 600 .7rem var(--mono); letter-spacing: .06em; text-transform: uppercase; background: var(--ink); color: var(--paper); padding: 3px 8px; }
+
+  .layers { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+  .layers figure { margin: 0; width: 180px; }
+  .layers canvas { width: 100%; border: 1px solid var(--rule); image-rendering: pixelated; }
+  .layers figcaption { font-size: .8rem; color: var(--soft); margin-top: 6px; }
+  .layers .op { font: 700 1.6rem var(--display); color: var(--soft); }
+  #labelCanvas { width: min(100%, 380px); border: 1px solid var(--rule); }
+  ul.plain { margin: 0; padding: 0; list-style: none; font-size: .92rem; }
+  ul.plain li { padding: 7px 0; border-bottom: 1px solid var(--rule); }
+  ul.plain b { font-family: var(--mono); font-size: .8rem; letter-spacing: .04em; text-transform: uppercase; display: block; }
+
+  /* Part B: the photo and its controls stay in view while the steps scroll */
+  .scan { display: grid; grid-template-columns: minmax(300px, 390px) minmax(0, 1fr); gap: 44px; align-items: start; }
+  .scan aside { align-self: stretch; }
+  .rig { position: sticky; top: 62px; max-height: calc(100vh - 68px); overflow: auto; padding: 0 10px 10px; margin: 0 -10px; }
+  @media (max-width: 900px) { .scan { grid-template-columns: 1fr; gap: 0; } .rig { position: static; max-height: none; } }
+  #photo { width: 100%; max-width: min(100%, 52vh); margin: 0 auto; border: 1px solid var(--ink); background: #bab2a6; }
+  .ctl { display: grid; grid-template-columns: 6.4em 1fr 4.6em; align-items: center; gap: 4px 10px; margin-top: 12px; font-size: .84rem; }
+  .ctl output { font-family: var(--mono); text-align: right; }
+  .ctl input[type=range] { width: 100%; accent-color: var(--ink); }
+  .check { margin-top: 10px; font-size: .86rem; display: flex; gap: 8px; align-items: center; }
+  .presets { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+  ol.flow { margin: 8px 0 14px; padding-left: 1.3em; font-size: .9rem; }
+  ol.flow li { margin: 2px 0; }
+
+  .stats { display: flex; flex-wrap: wrap; gap: 8px 26px; margin-top: 14px; }
+  .stats div { font-size: .8rem; color: var(--soft); }
+  .stats b { display: block; font: 600 1.15rem var(--mono); color: var(--ink); }
+  .row-lab { font: 600 .68rem var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--soft); margin: 14px 0 6px; }
+  .row-lab:first-child { margin-top: 0; }
+  .checks { margin: 0; padding: 0; list-style: none; }
+  .checks li { display: grid; grid-template-columns: 5.4em 1fr; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--rule); font-size: .92rem; }
+  .checks li:last-child { border-bottom: 0; }
+  .pill { font: 700 .68rem/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; padding: 5px 0; text-align: center; border: 1px solid var(--ink); align-self: start; }
+  .pill.pass { background: var(--ink); color: var(--paper); }
+  .pill.stop { background: var(--hi); color: var(--on-hi); }
+  .pill.skip { border-color: var(--rule); color: var(--soft); }
+  .pair { display: flex; flex-wrap: wrap; gap: 18px; }
+  .pair figure { margin: 0; width: min(46%, 256px); }
+  .pair canvas { width: 100%; border: 1px solid var(--rule); }
+  .pair figcaption { font-size: .8rem; color: var(--soft); margin-top: 6px; }
+  #chart { width: 100%; aspect-ratio: 16 / 7; }
+  .answer { border: 2px solid var(--ink); padding: 16px 18px; margin-top: 16px; }
+  .answer .what { font: 700 1.7rem/1.1 var(--display); font-stretch: 85%; }
+  .answer.retake .what::before { content: "↻ "; }
+  .answer.go { background: var(--ink); color: var(--paper); }
+  .answer p { margin: 8px 0 0; font-size: .92rem; }
+  .muted { color: var(--soft); }
+  @media (max-width: 480px) {
+    main, .bar-in { padding-left: 14px; padding-right: 14px; }
+    .plate { padding: 14px; }
+    th, td { padding-right: 8px; }
+    #rows { display: block; overflow-x: auto; max-width: 100%; }
+    .slug .n { font-size: 2rem; min-width: 1.3em; }
+  }
+  footer { margin-top: 70px; padding-top: 14px; border-top: 1px solid var(--ink); font-size: .82rem; color: var(--soft); }
+</style>
+</head>
+<body>
+<div class="strip" aria-hidden="true">
+  <i style="background:#00aeef"></i><i style="background:#ec008c"></i><i style="background:#fff200"></i><i style="background:#000"></i>
+  <i style="background:#ed1c24"></i><i style="background:#00a651"></i><i style="background:#2e3192"></i>
+  <i style="background:#222"></i><i style="background:#555"></i><i style="background:#888"></i><i style="background:#bbb"></i><i style="background:#e6e6e6"></i>
+</div>
+
+<div class="bar">
+  <div class="bar-in">
+    <label>Label number <input id="labelId" type="number" min="0" max="2147483647" step="1" value="1234567" inputmode="numeric"></label>
+    <button class="btn" id="random" type="button">Another label</button>
+    <nav class="dots" id="dots" aria-label="Steps"></nav>
+  </div>
+</div>
+
+<main>
+  <header class="top">
+    <div class="eyebrow">Colour-matrix label · profile NH-C1</div>
+    <h1>From a number to a checked label</h1>
+    <p class="lede">How a colour-matrix label is made on the server, printed, photographed and checked. Every step below is computed live on this page. Change the label number at the top and watch all of it change.</p>
+    <div class="truth">
+      <dl>
+        <dt>Exact</dt><dd>Steps 1–8, and the colour reading, repair, signature and sharpness maths in steps 10–14, run the same algorithm as the server code. This page's output was checked against that code: same grids, same seed, same pattern, pixel for pixel.</dd>
+        <dt>Demo key</dt><dd>The page uses a made-up key. The real key exists only on the server, so the colours and pattern shown here are not those of your printed labels.</dd>
+        <dt>Simulated</dt><dd>The photo in part B. The page does not show how block outlines are found in a real photo, how the phone compares torch and zoom, or the copy score.</dd>
+      </dl>
+    </div>
+  </header>
+
+  <div class="part" id="partA"><h2>A · Making the label</h2><p>Happens once, on the server, when a print job is created.</p></div>
+
+  <section class="step" id="s1">
+    <div class="slug"><span class="n">01</span><h3>A label starts as a number</h3></div>
+    <p>The server picks an unused number for each label. It puts one header byte in front and a 2-byte signature behind. The signature is made with the secret key, so nobody without the key can make one that passes.</p>
+    <div class="plate">
+      <div class="bytes" id="payload"></div>
+      <div class="key" id="payloadKey"></div>
+    </div>
+  </section>
+
+  <section class="step" id="s2">
+    <div class="slug"><span class="n">02</span><h3>Repair data is added</h3></div>
+    <p>23 more bytes are calculated from the first 7 (Reed–Solomon, the method QR codes use). With them the server can rebuild the 7 bytes even when cells are misread: up to 11 wrong bytes, or up to 23 missing ones.</p>
+    <div class="plate">
+      <div class="bytes" id="codeword"></div>
+      <p class="cap">7 bytes of data + 23 bytes of repair data = <b>30 bytes</b>. The rule: 2 × wrong bytes + missing bytes ≤ 23.</p>
+    </div>
+  </section>
+
+  <section class="step" id="s3">
+    <div class="slug"><span class="n">03</span><h3>Each byte becomes six coloured cells</h3></div>
+    <p>A cell can be red, green or blue, so six cells can spell 3⁶ = 729 values. A byte needs only 256 of them. That gap is useful: a misread cell usually lands on a value no byte uses, and the server then knows that byte is bad.</p>
+    <div class="plate">
+      <div class="row-lab">Pick a byte</div>
+      <div class="bytes" id="pick"></div>
+      <div class="pipe" id="pipe"></div>
+      <p class="cap">The mask is a fixed public list of 30 bytes. It only makes the colours look random, so a label never shows long runs of one colour. It hides nothing.</p>
+    </div>
+  </section>
+
+  <section class="step" id="s4">
+    <div class="slug"><span class="n">04</span><h3>The cells fill two grids</h3></div>
+    <p>Each grid is 6 × 16 cells inside a solid black border. Bytes 1–15 fill the top grid, bytes 16–30 the right grid, row by row. Six cells in each grid are pilots: they always hold the same colours, and the reader uses them to learn what red, green and blue look like in each photo.</p>
+    <div class="plate">
+      <div class="grids">
+        <figure><figcaption>Top grid · M1</figcaption><div id="g1"></div></figure>
+        <figure><figcaption>Right grid · M2 (shown upright; printed turned 90°)</figcaption><div id="g2"></div></figure>
+      </div>
+      <div class="key">
+        <span><i class="sw" style="background:var(--red)"></i>red = −1</span>
+        <span><i class="sw" style="background:var(--green)"></i>green = 0</span>
+        <span><i class="sw" style="background:var(--blue)"></i>blue = +1</span>
+        <span>◯ pilot cell</span>
+        <span><i class="sw" style="background:var(--hi)"></i>the six cells of the byte picked in step 3</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="step" id="s5">
+    <div class="slug"><span class="n">05</span><h3>The two grids cross like two walls</h3></div>
+    <p>Stand the top grid up as one wall and the right grid as a second wall at a right angle. Both share the same 6 rows. Each colour has a "depth", and it is different on each wall. Wherever a cell on one wall and a cell on the other, in the same row, have the same depth, there is a crossing point.</p>
+    <div class="plate two">
+      <div>
+        <table>
+          <thead><tr><th>Top grid cell</th><th>Right grid cell</th><th>Depth</th></tr></thead>
+          <tbody>
+            <tr><td><i class="sw" style="background:var(--red)"></i> red</td><td><i class="sw" style="background:var(--green)"></i> green</td><td><i class="dot" style="background:var(--d1)"></i>1</td></tr>
+            <tr><td><i class="sw" style="background:var(--green)"></i> green</td><td><i class="sw" style="background:var(--blue)"></i> blue</td><td><i class="dot" style="background:var(--d2)"></i>2</td></tr>
+            <tr><td><i class="sw" style="background:var(--blue)"></i> blue</td><td><i class="sw" style="background:var(--red)"></i> red</td><td><i class="dot" style="background:var(--d3)"></i>3</td></tr>
+          </tbody>
+        </table>
+        <p class="cap" style="margin-top:14px">Points in one row = reds × greens + greens × blues + blues × reds (top grid count × right grid count).</p>
+        <table style="margin-top:12px" id="rows"></table>
+        <p style="margin-top:14px"><span class="big" id="pointCount"></span> <span class="muted">crossing points, of 1,536 possible</span></p>
+      </div>
+      <div>
+        <canvas id="c3d" aria-label="The crossing points drawn in a box between the two grids"></canvas>
+        <p class="cap">Drag sideways to turn it. The points come only from the colours, so anyone holding the label could work them out. They are safe to show.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="step" id="s6">
+    <div class="slug"><span class="n">06</span><h3>The grids and the secret key give the seed</h3></div>
+    <p>The server writes the grids and every crossing point out as one long row of bytes, always in the same order. Then it runs a keyed hash (HMAC-SHA256) over them with the secret seed key. The result is 32 bytes: the seed. Change one cell or the key, and the whole seed changes.</p>
+    <div class="plate">
+      <div class="sum" id="serial"></div>
+      <div class="via"><span class="lock">secret seed key</span> keyed hash, HMAC-SHA256</div>
+      <div class="row-lab">The seed: 32 bytes, as eight 32-bit numbers</div>
+      <div class="seed" id="seed"></div>
+      <p class="cap">The seed is never printed and never stored. The database keeps only a keyed fingerprint of it, to compare with on each scan.</p>
+    </div>
+  </section>
+
+  <section class="step" id="s7">
+    <div class="slug"><span class="n">07</span><h3>The seed draws the pattern</h3></div>
+    <p>The eight numbers start a random generator. It gives the same sequence every time for the same seed, so the server can redraw the pattern exactly whenever it needs to compare.</p>
+    <div class="plate">
+      <div class="layers">
+        <figure><canvas id="layerStripes" width="256" height="256"></canvas><figcaption id="capStripes"></figcaption></figure>
+        <span class="op">+</span>
+        <figure><canvas id="layerBlocks" width="256" height="256"></canvas><figcaption>32 × 32 random grey blocks.</figcaption></figure>
+        <span class="op">=</span>
+        <figure><canvas id="layerPattern" width="512" height="512" style="image-rendering:auto"></canvas><figcaption>Mixed half and half, each block tinted by a small random colour shift (±25), and four round markers added for alignment.</figcaption></figure>
+      </div>
+    </div>
+  </section>
+
+  <section class="step" id="s8">
+    <div class="slug"><span class="n">08</span><h3>The printed label</h3></div>
+    <p>The two grids and the pattern always sit in the same places. That fixed layout is what lets the server find the pattern later: once it has the corners of the two grids, it knows exactly where the pattern must be.</p>
+    <div class="plate two">
+      <canvas id="labelCanvas" width="882" height="882" aria-label="The finished label"></canvas>
+      <ul class="plain">
+        <li><b>Top grid</b>Bytes 1–15 as colours, in a solid black border.</li>
+        <li><b>Right grid</b>Bytes 16–30, turned 90° clockwise.</li>
+        <li><b>Pattern</b>Drawn from the seed. This is the part a copy is expected to degrade.</li>
+        <li><b>White gap</b>Keeps the grids' borders clear of the pattern.</li>
+        <li><b>Size</b>Printed 7.5 mm or 15 mm across. At 7.5 mm one grid cell is about 0.42 mm.</li>
+      </ul>
+    </div>
+  </section>
+
+  <div class="part" id="partB"><h2>B · Scanning the label</h2><p>Happens on every scan. The phone only takes the photo. All reading happens on the server, because the key is there.</p></div>
+
+  <div class="scan">
+    <aside id="s9">
+      <div class="slug" style="margin-top:34px"><span class="n">09</span><h3>The phone takes the photo</h3></div>
+      <ol class="flow">
+        <li>The live video finds the coloured grids and judges distance.</li>
+        <li>It compares the label with the torch off and on, and at another zoom, and keeps the setting that shows the most detail.</li>
+        <li>It takes one full-quality photo, cuts out the label and uploads it.</li>
+      </ol>
+      <div class="rig">
+      <canvas id="photo" width="600" height="600" aria-label="The simulated photo of the label"></canvas>
+      <p class="cap">A simulated photo. The yellow outlines are what the server finds: the two grids, and from their 8 corners, the pattern.</p>
+      <div class="ctl">
+        <label for="tilt">Tilt</label><input id="tilt" type="range" min="0" max="1" step="0.05"><output id="tiltOut"></output>
+        <label for="blur">Blur</label><input id="blur" type="range" min="0" max="6" step="0.25"><output id="blurOut"></output>
+        <label for="damage">Wrong cells</label><input id="damage" type="range" min="0" max="60" step="1"><output id="damageOut"></output>
+        <label for="glare">Glare cells</label><input id="glare" type="range" min="0" max="60" step="1"><output id="glareOut"></output>
+      </div>
+      <label class="check"><input id="forged" type="checkbox"> Grids made by someone without the key</label>
+      <div class="presets">
+        <button class="btn" type="button" data-preset="clean">Clean photo</button>
+        <button class="btn" type="button" data-preset="blurry">Out of focus</button>
+        <button class="btn" type="button" data-preset="scratched">Scratched label</button>
+        <button class="btn" type="button" data-preset="wrecked">Too damaged</button>
+      </div>
+      </div>
+    </aside>
+
+    <div>
+      <section class="step" id="s10">
+        <div class="slug"><span class="n">10</span><h3>The server reads the colours</h3></div>
+        <p>The server finds each grid by its solid black border, straightens it, and looks only at the middle of each cell. Then it checks the white paper and the pilot cells to learn this photo's own red, green and blue, and gives every cell the nearest of the three. A cell washed out by glare, or too far from all three, is left unread. It is never guessed.</p>
+        <div class="plate">
+          <div class="grids">
+            <figure><figcaption>Top grid as read</figcaption><div id="r1"></div></figure>
+            <figure><figcaption>Right grid as read</figcaption><div id="r2"></div></figure>
+          </div>
+          <div class="key">
+            <span>✕ read as the wrong colour</span><span>▨ unread</span><span>╱ read, but only just (weak)</span>
+          </div>
+          <div class="stats" id="readStats"></div>
+        </div>
+      </section>
+
+      <section class="step" id="s11">
+        <div class="slug"><span class="n">11</span><h3>Cells become bytes, and the bytes are repaired</h3></div>
+        <p>Every six cells are turned back into a byte. If they spell a value no byte uses, or one of them was unread, that byte is marked missing. The repair data then fills in the missing bytes and corrects the wrong ones.</p>
+        <div class="plate" id="repair"></div>
+      </section>
+
+      <section class="step" id="s12">
+        <div class="slug"><span class="n">12</span><h3>Signature, registry, seed</h3></div>
+        <p>Now the server knows which number the grids claim. Three checks decide whether to believe it. The seed is rebuilt from the grids as they were issued for that number, not from the photo, so a few repaired cells never change the seed.</p>
+        <div class="plate"><ul class="checks" id="trust"></ul></div>
+      </section>
+
+      <section class="step" id="s13">
+        <div class="slug"><span class="n">13</span><h3>The pattern is straightened</h3></div>
+        <p>The 8 corners of the two grids, and where those corners sit in the fixed layout, give a formula that undoes tilt, turn and distance. The server uses it to pull the pattern out of the photo as a straight square, then nudges it into place with the four round markers.</p>
+        <div class="plate">
+          <div class="pair" id="straight">
+            <figure><canvas id="capCanvas" width="256" height="256"></canvas><figcaption>From the photo, straightened.</figcaption></figure>
+            <figure><canvas id="refCanvas" width="256" height="256"></canvas><figcaption>Redrawn from the seed.</figcaption></figure>
+          </div>
+          <p class="cap" id="straightNote"></p>
+        </div>
+      </section>
+
+      <section class="step" id="s14">
+        <div class="slug"><span class="n">14</span><h3>Is the photo sharp enough to judge?</h3></div>
+        <p>The server blurs its own redrawn pattern a little, then a little more, and each time measures how well it matches the photo. The blur that matches best is the photo's own blur, measured in pattern blocks, so it means the same on any phone at any distance. Too blurred, or no match at all, and the photo is not judged.</p>
+        <div class="plate">
+          <canvas id="chart" aria-label="How well the photo matches the reference at each blur"></canvas>
+          <div class="stats" id="fitStats"></div>
+        </div>
+      </section>
+
+      <section class="step" id="s15">
+        <div class="slug"><span class="n">15</span><h3>The answer</h3></div>
+        <p>Each check is a gate. The scan stops at the first gate it fails. A poor photo only ever gets "take it again": it is never recorded as a scan and never given a verdict.</p>
+        <div class="plate">
+          <ul class="checks" id="gates"></ul>
+          <div id="answer"></div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <footer>Made from <code>algorithm/matrix_code.py</code>, <code>matrix_core.py</code>, <code>matrix_reader.py</code>, <code>matrix_label.py</code> and <code>cdp_engine.py</code>. Works offline; nothing on this page is sent anywhere.</footer>
+</main>
+
+<script>
+/* The label algorithm, ported line for line from algorithm/matrix_code.py, matrix_core.py and the
+   pattern generator in cdp_engine.py. Checked against the Python code with a demo key. */
+const Core = (() => {
+  // ── SHA-256 and HMAC (plain JS, so the page also works opened from a file) ──
+  const K = new Uint32Array([
+    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01,
+    0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc,
+    0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147,
+    0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116, 0x1e376c08,
+    0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208,
+    0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2]);
+  const rotr = (x, n) => (x >>> n) | (x << (32 - n));
+
+  function sha256(bytes) {
+    const len = bytes.length;
+    const padded = new Uint8Array(((len + 9 + 63) >> 6) << 6);
+    padded.set(bytes);
+    padded[len] = 0x80;
+    const view = new DataView(padded.buffer);
+    view.setUint32(padded.length - 8, Math.floor((len * 8) / 4294967296));
+    view.setUint32(padded.length - 4, (len * 8) >>> 0);
+    const h = new Uint32Array([0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19]);
+    const w = new Uint32Array(64);
+    for (let off = 0; off < padded.length; off += 64) {
+      for (let i = 0; i < 16; i++) w[i] = view.getUint32(off + i * 4);
+      for (let i = 16; i < 64; i++) {
+        const s0 = rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ (w[i - 15] >>> 3);
+        const s1 = rotr(w[i - 2], 17) ^ rotr(w[i - 2], 19) ^ (w[i - 2] >>> 10);
+        w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
+      }
+      let [a, b, c, d, e, f, g, hh] = h;
+      for (let i = 0; i < 64; i++) {
+        const t1 = (hh + (rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25)) + ((e & f) ^ (~e & g)) + K[i] + w[i]) >>> 0;
+        const t2 = ((rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22)) + ((a & b) ^ (a & c) ^ (b & c))) >>> 0;
+        hh = g; g = f; f = e; e = (d + t1) >>> 0; d = c; c = b; b = a; a = (t1 + t2) >>> 0;
+      }
+      h[0] += a; h[1] += b; h[2] += c; h[3] += d; h[4] += e; h[5] += f; h[6] += g; h[7] += hh;
+    }
+    const out = new Uint8Array(32);
+    const outView = new DataView(out.buffer);
+    for (let i = 0; i < 8; i++) outView.setUint32(i * 4, h[i]);
+    return out;
+  }
+
+  function hmac(key, message) {
+    let k = key.length > 64 ? sha256(key) : key;
+    const ipad = new Uint8Array(64 + message.length).fill(0x36, 0, 64);
+    const opad = new Uint8Array(64 + 32).fill(0x5c, 0, 64);
+    for (let i = 0; i < k.length; i++) { ipad[i] ^= k[i]; opad[i] ^= k[i]; }
+    ipad.set(message, 64);
+    opad.set(sha256(ipad), 64);
+    return sha256(opad);
+  }
+
+  const ascii = (text) => Uint8Array.from(text, (ch) => ch.charCodeAt(0));
+  const hex = (bytes) => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+
+  // ── Layout ──
+  const RED = -1, GREEN = 0, BLUE = 1;
+  const ROWS = 6, COLS = 16, BLOCK_ROWS = 8, BLOCK_COLS = 18;
+  const PILOTS = [[0, 0, RED], [0, 15, GREEN], [5, 0, BLUE], [5, 15, RED], [2, 7, GREEN], [3, 8, BLUE]];
+  const pilotAt = (r, c) => PILOTS.find((p) => p[0] === r && p[1] === c);
+  const DATA_CELLS = [];
+  for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) if (!pilotAt(r, c)) DATA_CELLS.push([r, c]);
+  const TRITS_PER_BYTE = 6, TOTAL_BYTES = 30, DATA_BYTES = 7, PARITY_BYTES = 23;
+  const PROFILE_NUMBER = 1;
+  const MASK = sha256(ascii('NH-C1 whitening v1')).slice(0, TOTAL_BYTES);
+
+  // ── GF(256) and Reed-Solomon ──
+  const EXP = new Array(512).fill(0), LOG = new Array(256).fill(0);
+  for (let i = 0, x = 1; i < 255; i++) { EXP[i] = x; LOG[x] = i; x <<= 1; if (x & 0x100) x ^= 0x11d; }
+  for (let i = 255; i < 512; i++) EXP[i] = EXP[i - 255];
+  const mul = (a, b) => (a === 0 || b === 0 ? 0 : EXP[LOG[a] + LOG[b]]);
+  const div = (a, b) => (a === 0 ? 0 : EXP[(LOG[a] + 255 - LOG[b]) % 255]);
+  const pow = (a, n) => EXP[(LOG[a] * n) % 255];
+  const inverse = (a) => EXP[255 - LOG[a]];
+  function polyMul(p, q) {
+    const out = new Array(p.length + q.length - 1).fill(0);
+    p.forEach((a, i) => q.forEach((b, j) => { out[i + j] ^= mul(a, b); }));
+    return out;
+  }
+  function polyEval(p, x) {
+    let y = p[0];
+    for (let i = 1; i < p.length; i++) y = mul(y, x) ^ p[i];
+    return y;
+  }
+  function polyAdd(p, q) {
+    const out = new Array(Math.max(p.length, q.length)).fill(0);
+    p.forEach((a, i) => { out[i + out.length - p.length] = a; });
+    q.forEach((b, i) => { out[i + out.length - q.length] ^= b; });
+    return out;
+  }
+  const polyScale = (p, k) => p.map((a) => mul(a, k));
+  function generator(nsym) {
+    let g = [1];
+    for (let i = 0; i < nsym; i++) g = polyMul(g, [1, pow(2, i)]);
+    return g;
+  }
+  function rsEncode(data, nsym) {
+    const gen = generator(nsym);
+    const rem = [...data, ...new Array(nsym).fill(0)];
+    for (let i = 0; i < data.length; i++) {
+      const coef = rem[i];
+      if (coef) for (let j = 1; j < gen.length; j++) rem[i + j] ^= mul(gen[j], coef);
+    }
+    return [...data, ...rem.slice(data.length)];
+  }
+  class ReadError extends Error {
+    constructor(reason, detail = '') { super(detail ? `${reason}: ${detail}` : reason); this.reason = reason; this.detail = detail; }
+  }
+  const syndromes = (msg, nsym) => [0, ...Array.from({ length: nsym }, (_, i) => polyEval(msg, pow(2, i)))];
+  function forneySyndromes(synd, erasures, n) {
+    const f = synd.slice(1);
+    for (const pos of erasures) {
+      const x = pow(2, n - 1 - pos);
+      for (let j = 0; j < f.length - 1; j++) f[j] = mul(f[j], x) ^ f[j + 1];
+    }
+    return f;
+  }
+  function errorLocator(fsynd, nsym, eraseCount) {
+    let errLoc = [1], oldLoc = [1];
+    for (let i = 0; i < nsym - eraseCount; i++) {
+      let delta = fsynd[i];
+      for (let j = 1; j < errLoc.length; j++) delta ^= mul(errLoc.at(-(j + 1)), fsynd.at(i - j));
+      oldLoc = [...oldLoc, 0];
+      if (delta) {
+        if (oldLoc.length > errLoc.length) {
+          const newLoc = polyScale(oldLoc, delta);
+          oldLoc = polyScale(errLoc, inverse(delta));
+          errLoc = newLoc;
+        }
+        errLoc = polyAdd(errLoc, polyScale(oldLoc, delta));
+      }
+    }
+    while (errLoc.length > 1 && errLoc[0] === 0) errLoc.shift();
+    if ((errLoc.length - 1) * 2 + eraseCount > nsym) throw new ReadError('uncorrectable', 'too many wrong bytes');
+    return errLoc;
+  }
+  function findErrors(locLowFirst, n) {
+    const found = [];
+    for (let i = 0; i < n; i++) if (polyEval(locLowFirst, pow(2, i)) === 0) found.push(n - 1 - i);
+    if (found.length !== locLowFirst.length - 1) throw new ReadError('uncorrectable', 'error positions could not be found');
+    return found;
+  }
+  function correctErrata(msg, synd, positions) {
+    const coefPos = positions.map((p) => msg.length - 1 - p);
+    let loc = [1];
+    for (const c of coefPos) loc = polyMul(loc, polyAdd([1], [pow(2, c), 0]));
+    const product = polyMul([...synd].reverse(), loc);
+    const evaluator = product.slice(-loc.length).reverse();
+    const xs = coefPos.map((c) => pow(2, c));
+    const out = [...msg];
+    xs.forEach((xi, i) => {
+      const xiInv = inverse(xi);
+      let locPrime = 1;
+      xs.forEach((xj, j) => { if (j !== i) locPrime = mul(locPrime, 1 ^ mul(xiInv, xj)); });
+      if (locPrime === 0) throw new ReadError('uncorrectable', 'error value could not be computed');
+      const y = mul(xi, polyEval([...evaluator].reverse(), xiInv));
+      out[positions[i]] ^= div(y, locPrime);
+    });
+    return out;
+  }
+  function rsDecode(msg, nsym, erasureList = []) {
+    const original = [...msg];
+    let work = [...msg];
+    const erasures = [...new Set(erasureList)].sort((a, b) => a - b);
+    if (erasures.length > nsym) throw new ReadError('uncorrectable', `${erasures.length} missing bytes, at most ${nsym} can be filled`);
+    for (const pos of erasures) work[pos] = 0;
+    const changed = () => work.reduce((n, b, i) => n + (b !== original[i] ? 1 : 0), 0);
+    const synd = syndromes(work, nsym);
+    if (!synd.some(Boolean)) return { fixed: work, changed: changed() };
+    const fsynd = forneySyndromes(synd, erasures, work.length);
+    const errLoc = errorLocator(fsynd, nsym, erasures.length);
+    const errors = findErrors([...errLoc].reverse(), work.length);
+    work = correctErrata(work, synd, [...erasures, ...errors.filter((p) => !erasures.includes(p))]);
+    if (syndromes(work, nsym).some(Boolean)) throw new ReadError('uncorrectable', 'correction did not check out');
+    return { fixed: work, changed: changed(), errors };
+  }
+
+  // ── Bytes <-> cells ──
+  function byteToTrits(b) {
+    let v = Math.floor((b * 729) / 256);
+    const digits = [];
+    for (let i = 0; i < TRITS_PER_BYTE; i++) { digits.push(v % 3); v = Math.floor(v / 3); }
+    return digits.reverse().map((d) => d - 1);
+  }
+  function tritsToByte(trits) {
+    let v = 0;
+    for (const t of trits) v = v * 3 + (t + 1);
+    const b = Math.ceil((v * 256) / 729);
+    return b < 256 && Math.floor((b * 729) / 256) === v ? b : null;
+  }
+  const subkey = (key, purpose) => hmac(key, ascii('NH-C1 ' + purpose));
+  const tagOf = (key, head) => hmac(subkey(key, 'tag'), head).slice(0, 2);
+  function payloadOf(labelId, keyVersion, key) {
+    const head = Uint8Array.from([(PROFILE_NUMBER << 4) | keyVersion, (labelId >>> 24) & 255, (labelId >>> 16) & 255, (labelId >>> 8) & 255, labelId & 255]);
+    return Uint8Array.from([...head, ...tagOf(key, head)]);
+  }
+  function emptyGrid() {
+    const grid = Array.from({ length: ROWS }, () => new Array(COLS).fill(null));
+    for (const [r, c, colour] of PILOTS) grid[r][c] = colour;
+    return grid;
+  }
+  /** Which grid (0 top, 1 right), row and column data trit n lands in. */
+  const cellOf = (n) => { const [r, c] = DATA_CELLS[n % DATA_CELLS.length]; return [n < DATA_CELLS.length ? 0 : 1, r, c]; };
+
+  function encodeGrids(labelId, keyVersion, key) {
+    const payload = payloadOf(labelId, keyVersion, key);
+    const codeword = rsEncode([...payload], PARITY_BYTES);
+    const masked = codeword.map((b, i) => b ^ MASK[i]);
+    const grids = [emptyGrid(), emptyGrid()];
+    masked.forEach((b, i) => byteToTrits(b).forEach((t, k) => {
+      const [g, r, c] = cellOf(i * TRITS_PER_BYTE + k);
+      grids[g][r][c] = t;
+    }));
+    return { payload, codeword, masked, m1: grids[0], m2: grids[1] };
+  }
+
+  /** Mirrors decode_grids, and keeps what happened to each byte for the page. weak: Set of "g,r,c". */
+  function decodeGrids(m1, m2, keyLookup, weak = new Set()) {
+    const received = [], missing = [], shaky = [], bytes = [];
+    for (let i = 0; i < TOTAL_BYTES; i++) {
+      const trits = [];
+      let unsure = false, unread = false;
+      for (let k = 0; k < TRITS_PER_BYTE; k++) {
+        const [g, r, c] = cellOf(i * TRITS_PER_BYTE + k);
+        const cell = (g === 0 ? m1 : m2)[r][c];
+        if (cell !== RED && cell !== GREEN && cell !== BLUE) { unread = true; break; }
+        trits.push(cell);
+        unsure = unsure || weak.has(`${g},${r},${c}`);
+      }
+      const value = unread ? null : tritsToByte(trits);
+      if (value === null) { received.push(0); missing.push(i); bytes.push({ state: 'missing' }); }
+      else {
+        received.push(value ^ MASK[i]);
+        if (unsure) shaky.push(i);
+        bytes.push({ state: unsure ? 'shaky' : 'read', value: value ^ MASK[i] });
+      }
+    }
+    const trace = { received, bytes, missing, shaky };
+    let result = null, lastError = null, erased = [];
+    for (const erase of [[...missing, ...shaky], missing]) {
+      try { result = rsDecode(received, PARITY_BYTES, erase); erased = erase; break; } catch (e) { lastError = e; }
+    }
+    if (!result) { const e = lastError || new ReadError('uncorrectable'); e.trace = trace; throw e; }
+    trace.fixed = result.fixed;
+    trace.erased = erased;
+    trace.corrected = result.changed;
+    trace.wrong = (result.errors || []).filter((p) => !erased.includes(p));
+    const fail = (reason, detail) => { const e = new ReadError(reason, detail); e.trace = trace; return e; };
+    const head = Uint8Array.from(result.fixed.slice(0, 5));
+    const tag = result.fixed.slice(5, DATA_BYTES);
+    if (head[0] >> 4 !== PROFILE_NUMBER) throw fail('unknown_profile', `profile number ${head[0] >> 4}`);
+    const keyVersion = head[0] & 0x0f;
+    const key = keyLookup(keyVersion);
+    if (!key) throw fail('unknown_key', `key version ${keyVersion}`);
+    const want = tagOf(key, head);
+    if (want[0] !== tag[0] || want[1] !== tag[1]) throw fail('bad_tag');
+    const labelId = ((head[1] << 24) | (head[2] << 16) | (head[3] << 8) | head[4]) >>> 0;
+    if (labelId >= 2 ** 31) throw fail('bad_tag', 'label ID out of range');
+    const good = encodeGrids(labelId, keyVersion, key);
+    let wrong = 0;
+    [[m1, good.m1], [m2, good.m2]].forEach(([got, issued]) => DATA_CELLS.forEach(([r, c]) => { if (got[r][c] !== issued[r][c]) wrong++; }));
+    return { labelId, keyVersion, m1: good.m1, m2: good.m2, corrected: result.changed, erasures: erased.length, cellsWrong: wrong, trace };
+  }
+
+  // ── Crossing points and the seed (matrix_core, profile NH-C1) ──
+  const CODE = { [RED]: 0, [GREEN]: 1, [BLUE]: 2 };
+  const DEPTH1 = { [RED]: 1, [GREEN]: 2, [BLUE]: 3 };
+  const DEPTH2 = { [RED]: 3, [GREEN]: 1, [BLUE]: 2 };
+  function intersections(m1, m2) {
+    const points = [];
+    for (let y = 0; y < ROWS; y++) {
+      const row2 = m2[y].map((v) => DEPTH2[v]);
+      for (let x = 0; x < COLS; x++) {
+        const d = DEPTH1[m1[y][x]];
+        for (let z = 0; z < COLS; z++) if (row2[z] === d) points.push([x, y, z, d]);
+      }
+    }
+    return points;
+  }
+  function serialize(m1, m2) {
+    const points = intersections(m1, m2);
+    const out = [...ascii('NH-C1'), ROWS, COLS, COLS];
+    for (const grid of [m1, m2]) for (const row of grid) for (const v of row) out.push(CODE[v]);
+    const n = points.length;
+    out.push((n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255);
+    for (const p of points) out.push(...p);
+    return Uint8Array.from(out);
+  }
+  const matrixSeed = (m1, m2, key) => hmac(subkey(key, 'seed'), serialize(m1, m2));
+  function patternWords(seed) {
+    const view = new DataView(seed.buffer, seed.byteOffset, 32);
+    return Array.from({ length: 8 }, (_, i) => view.getUint32(i * 4));
+  }
+
+  // ── The random generator numpy's RandomState uses (MT19937) ──
+  function mt19937(keyArray) {
+    const mt = new Uint32Array(624);
+    let idx = 624;
+    mt[0] = 19650218;
+    for (let i = 1; i < 624; i++) mt[i] = (Math.imul(1812433253, mt[i - 1] ^ (mt[i - 1] >>> 30)) + i) >>> 0;
+    let i = 1, j = 0;
+    for (let k = Math.max(624, keyArray.length); k > 0; k--) {
+      mt[i] = ((mt[i] ^ Math.imul(mt[i - 1] ^ (mt[i - 1] >>> 30), 1664525)) + keyArray[j] + j) >>> 0;
+      i++; j++;
+      if (i >= 624) { mt[0] = mt[623]; i = 1; }
+      if (j >= keyArray.length) j = 0;
+    }
+    for (let k = 623; k > 0; k--) {
+      mt[i] = ((mt[i] ^ Math.imul(mt[i - 1] ^ (mt[i - 1] >>> 30), 1566083941)) - i) >>> 0;
+      i++;
+      if (i >= 624) { mt[0] = mt[623]; i = 1; }
+    }
+    mt[0] = 0x80000000;
+    const next = () => {
+      if (idx >= 624) {
+        for (let k = 0; k < 624; k++) {
+          const y = (mt[k] & 0x80000000) | (mt[(k + 1) % 624] & 0x7fffffff);
+          mt[k] = mt[(k + 397) % 624] ^ (y >>> 1) ^ (y & 1 ? 0x9908b0df : 0);
+        }
+        idx = 0;
+      }
+      let y = mt[idx++];
+      y ^= y >>> 11; y ^= (y << 7) & 0x9d2c5680; y ^= (y << 15) & 0xefc60000; y ^= y >>> 18;
+      return y >>> 0;
+    };
+    return {
+      next,
+      /** RandomState.random(): a 53-bit float in [0, 1). */
+      random: () => { const a = next() >>> 5, b = next() >>> 6; return (a * 67108864 + b) / 9007199254740992; },
+      /** RandomState.randint(low, high) for small ranges: masked rejection on 32-bit draws. */
+      randint: (low, high) => {
+        const range = high - low - 1;
+        let mask = range;
+        mask |= mask >> 1; mask |= mask >> 2; mask |= mask >> 4; mask |= mask >> 8; mask |= mask >> 16;
+        let v;
+        do { v = next() & mask; } while (v > range);
+        return low + v;
+      },
+    };
+  }
+  const rng = (words, domain) => mt19937([...words, domain]);
+
+  // ── The pattern (regenerate_reference) ──
+  const PATTERN = 512, BLOCK = 16, FID_INSET = 40, FID_RING = 22, FID_DISC = 13;
+  const FIDUCIALS = [[FID_INSET, FID_INSET], [PATTERN - FID_INSET, FID_INSET], [PATTERN - FID_INSET, PATTERN - FID_INSET], [FID_INSET, PATTERN - FID_INSET]];
+  function generatePattern(words) {
+    const n = PATTERN, blocks = n / BLOCK;
+    const g = rng(words, 2000);
+    const baseFreq = 8 + g.random() * 6, modFreq = 1.5 + g.random() * 2.5, modDepth = 0.05 + g.random() * 0.1;
+    const grating = new Uint8Array(n);                 // the same in every row
+    let sum = 0;
+    for (let x = 0; x < n; x++) {
+      sum += baseFreq * (1 + modDepth * Math.sin((2 * Math.PI * modFreq * x) / n));
+      grating[x] = Math.floor(((Math.sin((sum * 2 * Math.PI) / n) + 1) / 2) * 255);
+    }
+    const p = rng(words, 0);
+    const blockValues = new Uint8Array(blocks * blocks);
+    for (let i = 0; i < blockValues.length; i++) blockValues[i] = p.randint(0, 256);
+    const s = rng(words, 1000);
+    const shifts = new Int8Array(blocks * blocks * 3);
+    for (let i = 0; i < shifts.length; i++) shifts[i] = s.randint(-25, 25);
+
+    const rgb = new Uint8ClampedArray(n * n * 3);
+    for (let y = 0; y < n; y++) {
+      for (let x = 0; x < n; x++) {
+        const b = (y >> 4) * blocks + (x >> 4);
+        const total = grating[x] + blockValues[b];
+        // cv2.addWeighted(…, 0.5, …, 0.5): halves round to the even number
+        const combined = total % 2 === 0 ? total / 2 : ((total - 1) / 2) % 2 === 0 ? (total - 1) / 2 : (total + 1) / 2;
+        const o = (y * n + x) * 3;
+        for (let ch = 0; ch < 3; ch++) rgb[o + ch] = combined + shifts[b * 3 + ch];
+      }
+    }
+    for (const [cx, cy] of FIDUCIALS) {
+      for (let y = cy - FID_RING; y <= cy + FID_RING; y++) {
+        for (let x = cx - FID_RING; x <= cx + FID_RING; x++) {
+          const d2 = (x - cx) ** 2 + (y - cy) ** 2;
+          if (d2 > FID_RING * FID_RING) continue;
+          const v = d2 <= FID_DISC * FID_DISC ? 255 : 0;
+          const o = (y * n + x) * 3;
+          rgb[o] = rgb[o + 1] = rgb[o + 2] = v;
+        }
+      }
+    }
+    return { rgb, size: n, baseFreq, modFreq, modDepth, grating, blockValues, shifts };
+  }
+
+  return {
+    RED, GREEN, BLUE, ROWS, COLS, BLOCK_ROWS, BLOCK_COLS, PILOTS, DATA_CELLS, TOTAL_BYTES, DATA_BYTES, PARITY_BYTES, MASK,
+    PATTERN, BLOCK, FIDUCIALS, FID_RING, FID_DISC, DEPTH1, DEPTH2,
+    sha256, hmac, ascii, hex, subkey, rsEncode, rsDecode, byteToTrits, tritsToByte, cellOf, pilotAt,
+    encodeGrids, decodeGrids, intersections, serialize, matrixSeed, patternWords, generatePattern, ReadError,
+  };
+})();
+if (typeof module !== 'undefined') module.exports = Core;
+
+/* The scan, simulated: a photo of the label (tilt, blur, damage), then the server's own steps on it:
+   read the colours (matrix_reader._rectify/_classify), straighten the pattern, and fit the blur
+   (cdp_engine.pattern_blur_fit). Finding the blocks' corners by their outlines is not simulated:
+   the corners are known here because the page made the photo. */
+const Sim = (() => {
+  const MODULE = 28, AUTH = 762, MARGIN = 60, SIZE = AUTH + 2 * MARGIN;
+  const TOP = [0, 0, 504, 224], PAT = [0, 258, 504, 504], RIGHT = [538, 258, 224, 504];
+  const INK = { K: [0, 0, 0], '-1': [237, 28, 36], 0: [0, 166, 81], 1: [46, 49, 146] };
+  const GLARE_INK = [251, 251, 249];
+  const DESK = [186, 178, 166];
+
+  /** Top-left of block module (r 0-7, c 0-17) of grid g in label px (no margin). The right block is turned 90° clockwise. */
+  const moduleXY = (g, r, c) => (g === 0 ? [TOP[0] + c * MODULE, TOP[1] + r * MODULE] : [RIGHT[0] + (7 - r) * MODULE, RIGHT[1] + c * MODULE]);
+
+  /** The printed label as RGBA, SIZE² px. overrides: Map "g,r,c" (cell inside the border) -> [r,g,b]. */
+  function renderLabel(m1, m2, pattern, overrides = new Map()) {
+    const out = new Uint8ClampedArray(SIZE * SIZE * 4).fill(255);
+    const n = pattern.size, scale = n / PAT[2];
+    for (let y = 0; y < PAT[3]; y++) {
+      const sy = Math.min(Math.max((y + 0.5) * scale - 0.5, 0), n - 1), y0 = Math.floor(sy), y1 = Math.min(y0 + 1, n - 1), fy = sy - y0;
+      for (let x = 0; x < PAT[2]; x++) {
+        const sx = Math.min(Math.max((x + 0.5) * scale - 0.5, 0), n - 1), x0 = Math.floor(sx), x1 = Math.min(x0 + 1, n - 1), fx = sx - x0;
+        const o = ((y + PAT[1] + MARGIN) * SIZE + x + PAT[0] + MARGIN) * 4;
+        for (let ch = 0; ch < 3; ch++) {
+          const a = pattern.rgb[(y0 * n + x0) * 3 + ch] * (1 - fx) + pattern.rgb[(y0 * n + x1) * 3 + ch] * fx;
+          const b = pattern.rgb[(y1 * n + x0) * 3 + ch] * (1 - fx) + pattern.rgb[(y1 * n + x1) * 3 + ch] * fx;
+          out[o + ch] = a * (1 - fy) + b * fy;
+        }
+      }
+    }
+    [m1, m2].forEach((grid, g) => {
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 18; c++) {
+          const inside = r > 0 && r < 7 && c > 0 && c < 17;
+          const ink = !inside ? INK.K : overrides.get(`${g},${r - 1},${c - 1}`) || INK[grid[r - 1][c - 1]];
+          const [mx, my] = moduleXY(g, r, c);
+          for (let y = 0; y < MODULE; y++) {
+            let o = ((my + y + MARGIN) * SIZE + mx + MARGIN) * 4;
+            for (let x = 0; x < MODULE; x++, o += 4) { out[o] = ink[0]; out[o + 1] = ink[1]; out[o + 2] = ink[2]; }
+          }
+        }
+      }
+    });
+    return out;
+  }
+
+  // ── Geometry ──
+  /** The 3×3 matrix (9 numbers, row by row) taking each src point to its dst point (4 pairs). */
+  function homography(src, dst) {
+    const a = [];
+    for (let i = 0; i < 4; i++) {
+      const [x, y] = src[i], [u, v] = dst[i];
+      a.push([x, y, 1, 0, 0, 0, -u * x, -u * y, u]);
+      a.push([0, 0, 0, x, y, 1, -v * x, -v * y, v]);
+    }
+    for (let col = 0; col < 8; col++) {
+      let pivot = col;
+      for (let row = col + 1; row < 8; row++) if (Math.abs(a[row][col]) > Math.abs(a[pivot][col])) pivot = row;
+      [a[col], a[pivot]] = [a[pivot], a[col]];
+      for (let row = 0; row < 8; row++) {
+        if (row === col) continue;
+        const f = a[row][col] / a[col][col];
+        for (let k = col; k < 9; k++) a[row][k] -= f * a[col][k];
+      }
+    }
+    return [...a.map((row, i) => row[8] / row[i]), 1];
+  }
+  const apply = (h, x, y) => { const w = h[6] * x + h[7] * y + h[8]; return [(h[0] * x + h[1] * y + h[2]) / w, (h[3] * x + h[4] * y + h[5]) / w]; };
+
+  /** Where the label sheet's four corners land in a photo `size` px wide: tilt 0 is flat-on, 1 is turned and leaning back. */
+  function photoQuad(tilt, size) {
+    const s = size * 0.39, angle = (tilt * 14 * Math.PI) / 180, pinch = 1 - 0.14 * tilt, cos = Math.cos(angle), sin = Math.sin(angle);
+    return [[-s * pinch, -s * (1 - 0.05 * tilt)], [s * pinch, -s * (1 - 0.05 * tilt)], [s, s], [-s, s]].map(([x, y]) => [size / 2 + x * cos - y * sin, size / 2 + x * sin + y * cos]);
+  }
+  const SHEET = [[0, 0], [SIZE, 0], [SIZE, SIZE], [0, SIZE]];
+
+  function gaussian(src, w, h, sigma) {
+    if (sigma < 0.05) return src;
+    const radius = Math.max(1, Math.ceil(sigma * 2.6));
+    const kernel = new Float32Array(2 * radius + 1);
+    let total = 0;
+    for (let i = -radius; i <= radius; i++) { kernel[i + radius] = Math.exp((-i * i) / (2 * sigma * sigma)); total += kernel[i + radius]; }
+    for (let i = 0; i < kernel.length; i++) kernel[i] /= total;
+    const tmp = new Float32Array(src.length), out = new Float32Array(src.length);
+    for (let y = 0; y < h; y++) {
+      const row = y * w;
+      for (let x = 0; x < w; x++) {
+        let acc = 0;
+        for (let k = -radius; k <= radius; k++) { const xx = x + k; acc += src[row + (xx < 0 ? 0 : xx >= w ? w - 1 : xx)] * kernel[k + radius]; }
+        tmp[row + x] = acc;
+      }
+    }
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        let acc = 0;
+        for (let k = -radius; k <= radius; k++) { const yy = y + k; acc += tmp[(yy < 0 ? 0 : yy >= h ? h - 1 : yy) * w + x] * kernel[k + radius]; }
+        out[y * w + x] = acc;
+      }
+    }
+    return out;
+  }
+
+  /** The photo: the label sheet seen through `toPhoto` (label px -> photo px), on a desk, blurred by `sigma` px. */
+  function renderPhoto(label, toPhoto, size, sigma) {
+    const toLabel = homography(SHEET.map(([x, y]) => apply(toPhoto, x, y)), SHEET);
+    let ch = [new Float32Array(size * size), new Float32Array(size * size), new Float32Array(size * size)];
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const [lx, ly] = apply(toLabel, x + 0.5, y + 0.5);
+        const i = y * size + x;
+        const fx0 = lx - 0.5, fy0 = ly - 0.5;
+        if (fx0 < 0 || fy0 < 0 || fx0 > SIZE - 1 || fy0 > SIZE - 1) { ch[0][i] = DESK[0]; ch[1][i] = DESK[1]; ch[2][i] = DESK[2]; continue; }
+        const x0 = Math.floor(fx0), y0 = Math.floor(fy0), x1 = Math.min(x0 + 1, SIZE - 1), y1 = Math.min(y0 + 1, SIZE - 1), fx = fx0 - x0, fy = fy0 - y0;
+        const o00 = (y0 * SIZE + x0) * 4, o01 = (y0 * SIZE + x1) * 4, o10 = (y1 * SIZE + x0) * 4, o11 = (y1 * SIZE + x1) * 4;
+        for (let c = 0; c < 3; c++) {
+          ch[c][i] = (label[o00 + c] * (1 - fx) + label[o01 + c] * fx) * (1 - fy) + (label[o10 + c] * (1 - fx) + label[o11 + c] * fx) * fy;
+        }
+      }
+    }
+    ch = ch.map((plane) => gaussian(plane, size, size, sigma));
+    const rgba = new Uint8ClampedArray(size * size * 4);
+    for (let i = 0; i < size * size; i++) { rgba[i * 4] = ch[0][i]; rgba[i * 4 + 1] = ch[1][i]; rgba[i * 4 + 2] = ch[2][i]; rgba[i * 4 + 3] = 255; }
+    return { size, ch, rgba };
+  }
+  function sample(photo, x, y) {
+    const s = photo.size, fx0 = Math.min(Math.max(x - 0.5, 0), s - 1), fy0 = Math.min(Math.max(y - 0.5, 0), s - 1);
+    const x0 = Math.floor(fx0), y0 = Math.floor(fy0), x1 = Math.min(x0 + 1, s - 1), y1 = Math.min(y0 + 1, s - 1), fx = fx0 - x0, fy = fy0 - y0;
+    return photo.ch.map((p) => (p[y0 * s + x0] * (1 - fx) + p[y0 * s + x1] * fx) * (1 - fy) + (p[y1 * s + x0] * (1 - fx) + p[y1 * s + x1] * fx) * fy);
+  }
+  const median = (values) => { const v = [...values].sort((a, b) => a - b); const m = v.length >> 1; return v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2; };
+
+  // ── Reading the colours ──
+  const GLARE_LEVEL = 0.85, WEAK_MARGIN = 0.25, FAR_FACTOR = 0.75, NOISY_CELL = 0.15;
+  const plane = ([r, g, b]) => [(r - g) / Math.SQRT2, (r + g - 2 * b) / Math.sqrt(6)];
+  const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+
+  /** One block's modules read from the photo: normalised colour and grey spread per module. */
+  function rectify(photo, toPhoto, g) {
+    const at = (lx, ly) => sample(photo, ...apply(toPhoto, lx + MARGIN, ly + MARGIN));
+    const med = [], spread = [];
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 18; c++) {
+        const [mx, my] = moduleXY(g, r, c), pts = [];
+        for (let j = 0; j < 5; j++) for (let i = 0; i < 5; i++) pts.push(at(mx + MODULE * (0.25 + 0.125 * i), my + MODULE * (0.25 + 0.125 * j)));
+        med.push([0, 1, 2].map((k) => median(pts.map((p) => p[k]))));
+        const greys = pts.map((p) => (p[0] + p[1] + p[2]) / 3), mean = greys.reduce((a, b) => a + b, 0) / greys.length;
+        spread.push(Math.sqrt(greys.reduce((a, v) => a + (v - mean) ** 2, 0) / greys.length));
+      }
+    }
+    // Paper white from a ring half a module outside the block; black from the border modules.
+    const [bx, by, bw, bh] = g === 0 ? TOP : RIGHT, ring = [];
+    for (let t = 0.05; t < 1; t += 0.1) {
+      ring.push(at(bx + bw * t, by - MODULE / 2), at(bx + bw * t, by + bh + MODULE / 2), at(bx - MODULE / 2, by + bh * t), at(bx + bw + MODULE / 2, by + bh * t));
+    }
+    const ringGrey = ring.map((p) => (p[0] + p[1] + p[2]) / 3), mid = median(ringGrey);
+    const bright = ring.filter((_, i) => ringGrey[i] >= mid);
+    const white = [0, 1, 2].map((k) => median(bright.map((p) => p[k])));
+    const border = med.filter((_, i) => { const r = Math.floor(i / 18), c = i % 18; return r === 0 || r === 7 || c === 0 || c === 17; });
+    const black = [0, 1, 2].map((k) => median(border.map((p) => p[k])));
+    const span = white.map((w, k) => Math.max(w - black[k], 1));
+    const norm = med.map((p) => p.map((v, k) => Math.min(Math.max((v - black[k]) / span[k], -0.2), 1.3)));
+    const borderDark = border.filter((p) => (p[0] + p[1] + p[2]) / 3 < ((white[0] + white[1] + white[2]) / 3 + (black[0] + black[1] + black[2]) / 3) / 2).length / border.length;
+    return { norm, spread, span: (span[0] + span[1] + span[2]) / 3, borderDark };
+  }
+
+  /** Both grids as read. status: 'ok' | 'grids_unreadable' | 'colour_missing'. */
+  function readGrids(photo, toPhoto, pilots) {
+    const blocks = [rectify(photo, toPhoto, 0), rectify(photo, toPhoto, 1)];
+    const inner = blocks.map((b) => { const cells = []; for (let r = 1; r < 7; r++) for (let c = 1; c < 17; c++) cells.push({ n: b.norm[r * 18 + c], spread: b.spread[r * 18 + c] }); return cells; });
+    const pts = inner.map((cells) => cells.map((cell) => plane(cell.n)));
+    const bright = inner.map((cells) => cells.map((cell) => (cell.n[0] + cell.n[1] + cell.n[2]) / 3));
+    const isGlare = (g, i) => bright[g][i] > GLARE_LEVEL && Math.hypot(...pts[g][i]) < 0.1;
+    const corners = [[0, 0], [18 * MODULE, 0]].map(([x, y]) => apply(toPhoto, x + MARGIN, y + MARGIN));
+    const info = { pxPerCell: dist(corners[0], corners[1]) / 18, border: blocks.map((b) => b.borderDark), unread: 0, weak: new Set(), pilotMismatch: 0 };
+
+    const pilotPts = { '-1': [], 0: [], 1: [] };
+    for (let g = 0; g < 2; g++) for (const [r, c, colour] of pilots) if (!isGlare(g, r * 16 + c)) pilotPts[colour].push(pts[g][r * 16 + c]);
+    if (Object.values(pilotPts).some((list) => !list.length)) return { ...info, status: 'grids_unreadable', detail: 'pilot cells lost to glare', grids: null, separation: 0 };
+    const mean = (list) => [list.reduce((a, p) => a + p[0], 0) / list.length, list.reduce((a, p) => a + p[1], 0) / list.length];
+    const base = [-1, 0, 1].map((k) => mean(pilotPts[k]));
+    const minSep = (cs) => Math.min(dist(cs[0], cs[1]), dist(cs[0], cs[2]), dist(cs[1], cs[2]));
+    const seps = [minSep(base)], grids = [];
+    for (let g = 0; g < 2; g++) {
+      const centres = base.map((c) => [...c]);
+      const nearest = (p) => { let k = 0; for (let j = 1; j < 3; j++) if (dist(p, centres[j]) < dist(p, centres[k])) k = j; return k; };
+      for (let step = 0; step < 2; step++) {                    // two k-means steps over this grid's own cells
+        const labels = pts[g].map(nearest);
+        for (let k = 0; k < 3; k++) {
+          const members = pts[g].filter((_, i) => labels[i] === k && !isGlare(g, i));
+          if (members.length >= 5) centres[k] = mean(members);
+        }
+      }
+      const localSep = minSep(centres);
+      seps.push(localSep);
+      const grid = Array.from({ length: 6 }, () => new Array(16).fill(null));
+      pts[g].forEach((p, i) => {
+        const d = centres.map((c) => dist(p, c)), order = [...d].sort((a, b) => a - b), r = Math.floor(i / 16), c = i % 16;
+        if (isGlare(g, i) || order[0] > FAR_FACTOR * localSep) { info.unread++; return; }
+        grid[r][c] = [-1, 0, 1][d.indexOf(order[0])];
+        if ((order[1] - order[0]) / (order[1] + order[0] + 1e-9) < WEAK_MARGIN || inner[g][i].spread / Math.max(blocks[g].span, 1) > NOISY_CELL) info.weak.add(`${g},${r},${c}`);
+      });
+      for (const [r, c, colour] of pilots) if (grid[r][c] !== colour) info.pilotMismatch++;
+      grids.push(grid);
+    }
+    const separation = Math.min(...seps);
+    const status = info.pilotMismatch <= 3 ? 'ok' : separation < 0.03 ? 'colour_missing' : 'grids_unreadable';
+    return { ...info, status, detail: status === 'ok' ? '' : 'pilot cells misread', grids, separation };
+  }
+
+  // ── The pattern, straightened, and its blur ──
+  const FIT_SIDE = 256;
+  const toGrey = (r, g, b) => 0.299 * r + 0.587 * g + 0.114 * b;
+  /** The pattern region of the photo warped straight to FIT_SIDE² (grey for the fit, RGBA to show). */
+  function straighten(photo, toPhoto) {
+    const grey = new Float32Array(FIT_SIDE * FIT_SIDE), rgba = new Uint8ClampedArray(FIT_SIDE * FIT_SIDE * 4);
+    for (let y = 0; y < FIT_SIDE; y++) {
+      for (let x = 0; x < FIT_SIDE; x++) {
+        const lx = PAT[0] + ((x + 0.5) * PAT[2]) / FIT_SIDE + MARGIN, ly = PAT[1] + ((y + 0.5) * PAT[3]) / FIT_SIDE + MARGIN;
+        const [r, g, b] = sample(photo, ...apply(toPhoto, lx, ly)), i = y * FIT_SIDE + x;
+        grey[i] = toGrey(r, g, b);
+        rgba[i * 4] = r; rgba[i * 4 + 1] = g; rgba[i * 4 + 2] = b; rgba[i * 4 + 3] = 255;
+      }
+    }
+    return { grey, rgba, side: FIT_SIDE };
+  }
+  /** The regenerated reference at FIT_SIDE² (each pixel the mean of its 2×2 block of the 512² pattern). */
+  function reference(pattern) {
+    const k = pattern.size / FIT_SIDE, grey = new Float32Array(FIT_SIDE * FIT_SIDE), rgba = new Uint8ClampedArray(FIT_SIDE * FIT_SIDE * 4);
+    for (let y = 0; y < FIT_SIDE; y++) {
+      for (let x = 0; x < FIT_SIDE; x++) {
+        const acc = [0, 0, 0];
+        for (let j = 0; j < k; j++) for (let i = 0; i < k; i++) for (let c = 0; c < 3; c++) acc[c] += pattern.rgb[((y * k + j) * pattern.size + x * k + i) * 3 + c];
+        const o = y * FIT_SIDE + x, [r, g, b] = acc.map((v) => v / (k * k));
+        grey[o] = toGrey(r, g, b);
+        rgba[o * 4] = r; rgba[o * 4 + 1] = g; rgba[o * 4 + 2] = b; rgba[o * 4 + 3] = 255;
+      }
+    }
+    return { grey, rgba, side: FIT_SIDE };
+  }
+  const MAX_BLUR_BLOCKS = 0.30, MIN_FIT = 0.50, FIT_MARGIN = 0.05, FIT_MAX_BLOCKS = 0.9;
+  /** cdp_engine.pattern_blur_fit: the Gaussian blur of the reference that best matches the photo, in blocks. */
+  function blurFit(capGrey, refGrey, blockPx) {
+    const s = FIT_SIDE, m = Math.round(s * FIT_MARGIN), n = s - 2 * m;
+    const crop = (src) => { const out = new Float32Array(n * n); for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) out[y * n + x] = src[(y + m) * s + x + m]; return out; };
+    const centred = (a) => { let mean = 0; for (const v of a) mean += v; mean /= a.length; let sq = 0; const out = new Float32Array(a.length); for (let i = 0; i < a.length; i++) { out[i] = a[i] - mean; sq += out[i] * out[i]; } return { out, norm: Math.sqrt(sq) + 1e-9 }; };
+    const cap = centred(crop(capGrey)), ref = crop(refGrey);
+    const fitAt = (blocks) => {
+      const r = centred(gaussian(ref, n, n, blocks * blockPx));
+      let dot = 0;
+      for (let i = 0; i < r.out.length; i++) dot += cap.out[i] * r.out[i];
+      return dot / (cap.norm * r.norm);
+    };
+    const curve = [];
+    for (let b = 0; b <= FIT_MAX_BLOCKS + 1e-6; b += 0.1) curve.push({ blocks: Math.round(b * 1000) / 1000, fit: fitAt(b) });
+    let best = curve.reduce((a, p) => (p.fit > a.fit ? p : a));
+    for (let b = Math.max(0, best.blocks - 0.075); b <= best.blocks + 0.0751; b += 0.025) {
+      const p = { blocks: Math.round(b * 1000) / 1000, fit: fitAt(b) };
+      if (!curve.some((q) => q.blocks === p.blocks)) curve.push(p);
+      if (p.fit > best.fit) best = p;
+    }
+    curve.sort((a, b) => a.blocks - b.blocks);
+    return { fit: best.fit, blurBlocks: best.blocks, unclear: best.fit < MIN_FIT || best.blocks > MAX_BLUR_BLOCKS, curve };
+  }
+
+  return {
+    MODULE, AUTH, MARGIN, SIZE, TOP, PAT, RIGHT, INK, GLARE_INK, SHEET, FIT_SIDE, MAX_BLUR_BLOCKS, MIN_FIT,
+    moduleXY, renderLabel, homography, apply, photoQuad, renderPhoto, readGrids, straighten, reference, blurFit, gaussian,
+  };
+})();
+if (typeof module !== 'undefined') module.exports = Sim;
+
+/* The page: draws every step from Core (the label maths) and Sim (the simulated scan). */
+(() => {
+  'use strict';
+  const KEY = Core.ascii('demo key for the explainer page!');
+  const FORGER_KEY = Core.ascii("a forger's guess, not the key!!!");
+  const PHOTO = 600;
+  const INK = { '-1': '#ed1c24', 0: '#00a651', 1: '#2e3192' };
+  const NAME = { '-1': 'red', 0: 'green', 1: 'blue' };
+  const STEPS = 15;
+
+  const $ = (id) => document.getElementById(id);
+  const hex2 = (b) => b.toString(16).padStart(2, '0').toUpperCase();
+  const cssVar = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  /** el('div', {class: 'x'}, 'text', child…) */
+  function el(tag, attrs, ...kids) {
+    const node = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (k === 'style') node.style.cssText = v; else if (k.startsWith('on')) node.addEventListener(k.slice(2), v); else node.setAttribute(k, v);
+    }
+    for (const kid of kids.flat()) if (kid !== null && kid !== undefined && kid !== false) node.append(kid);
+    return node;
+  }
+  const fill = (id, ...kids) => { const node = $(id); node.replaceChildren(...kids.flat().filter(Boolean)); return node; };
+
+  const state = { id: 1234567, sel: 2, tilt: 0.4, blur: 1, damage: 0, glare: 0, forged: false, spin: -0.62 };
+  let made = null, scan = null;
+
+  // ── Part A: the label ──
+  function make() {
+    const e = Core.encodeGrids(state.id, 1, KEY);
+    const seed = Core.matrixSeed(e.m1, e.m2, KEY);
+    const words = Core.patternWords(seed);
+    const f = Core.encodeGrids(state.id, 1, FORGER_KEY);
+    // The order cells get damaged in, and the wrong colour each takes: fixed per label, so a slider only adds cells.
+    let s = (state.id ^ 0x9e3779b9) >>> 0;
+    const rand = () => { s = (s + 0x6d2b79f5) >>> 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    const order = Array.from({ length: 180 }, (_, i) => i);
+    for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+    made = {
+      ...e, seed, words,
+      points: Core.intersections(e.m1, e.m2),
+      serial: Core.serialize(e.m1, e.m2),
+      pattern: Core.generatePattern(words),
+      forged: { m1: f.m1, m2: f.m2, pattern: Core.generatePattern(Core.patternWords(Core.matrixSeed(f.m1, f.m2, FORGER_KEY))) },
+      order, turn: order.map(() => 1 + Math.floor(rand() * 2)),
+    };
+  }
+
+  const byteClass = (i) => (i === 0 ? 'head' : i < 5 ? 'id' : i < 7 ? 'tag' : 'par');
+  function drawBytes() {
+    fill('payload', [...made.payload].map((b, i) => el('span', { class: `byte ${byteClass(i)}` }, hex2(b))));
+    fill('payloadKey',
+      el('span', {}, el('span', { class: 'byte head' }, hex2(made.payload[0])), 'header: format 1, key version 1'),
+      el('span', {}, el('span', { class: 'byte id' }, '··'), `the number ${state.id.toLocaleString('en-IN')}, as 4 bytes`),
+      el('span', {}, el('span', { class: 'byte tag' }, '··'), 'signature, from the secret key'));
+    fill('codeword', made.codeword.map((b, i) => el('span', { class: `byte ${byteClass(i)}` }, hex2(b))));
+  }
+
+  function drawPick() {
+    fill('pick', made.codeword.map((b, i) => el('button', {
+      class: `byte ${byteClass(i)}${i === state.sel ? ' sel' : ''}`, type: 'button', 'aria-pressed': String(i === state.sel),
+      'aria-label': `Byte ${i + 1}, value ${hex2(b)}`, onclick: () => { state.sel = i; drawPick(); drawGrids(); },
+    }, hex2(b))));
+    const i = state.sel, b = made.codeword[i], masked = made.masked[i], v = Math.floor((masked * 729) / 256), trits = Core.byteToTrits(masked);
+    const box = (lab, val, sub) => el('div', {}, el('span', { class: 'lab' }, lab), el('span', { class: 'val' }, val), sub ? el('div', { class: 'cap', style: 'margin:2px 0 0' }, sub) : null);
+    const arrow = () => el('div', { class: 'arrow', 'aria-hidden': 'true' }, '→');
+    fill('pipe',
+      box(`Byte ${i + 1} of 30`, hex2(b), `= ${b}`), arrow(),
+      box('Mix with mask', `${hex2(b)} ⊕ ${hex2(Core.MASK[i])}`, `= ${hex2(masked)} (${masked})`), arrow(),
+      box('Stretch to 0–728', `${masked} × 729 ÷ 256`, `= ${v}`), arrow(),
+      box('In base 3', trits.map((t) => t + 1).join(' '), '0 red · 1 green · 2 blue'), arrow(),
+      el('div', {}, el('span', { class: 'lab' }, 'Six cells'), el('div', { class: 'cells' }, trits.map((t) => el('i', { style: `background:${INK[t]}`, title: NAME[t] })))));
+  }
+
+  /** One grid as SVG. marks: Map "r,c" -> 'wrong' | 'unread' | 'weak'. */
+  function gridSvg(grid, g, { marks = new Map(), outline = new Set(), label }) {
+    const p = [`<svg class="grid" viewBox="-0.6 -0.6 19.2 9.2" role="img" aria-label="${label}">`,
+      '<defs><pattern id="hatch' + g + (marks.size ? 'r' : '') + '" width="0.3" height="0.3" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="0.3" height="0.3" fill="#e9e6df"/><rect width="0.12" height="0.3" fill="#8d8a84"/></pattern></defs>',
+      '<rect x="-0.6" y="-0.6" width="19.2" height="9.2" fill="#fff"/><rect width="18" height="8" fill="#000"/>'];
+    const hatch = `url(#hatch${g}${marks.size ? 'r' : ''})`;
+    for (let r = 0; r < 6; r++) {
+      for (let c = 0; c < 16; c++) {
+        const v = grid[r][c], x = c + 1, y = r + 1, mark = marks.get(`${r},${c}`);
+        p.push(`<rect x="${x}" y="${y}" width="1" height="1" fill="${v === null ? hatch : INK[v]}"/>`);
+        if (mark === 'wrong') p.push(`<path d="M${x + 0.22} ${y + 0.22}l.56 .56m0-.56l-.56 .56" stroke="#fff" stroke-width=".16" stroke-linecap="round" shape-rendering="geometricPrecision"/>`);
+        if (mark === 'weak') p.push(`<path d="M${x + 0.2} ${y + 0.8}l.6-.6" stroke="#fff" stroke-width=".1" stroke-linecap="round" opacity=".85" shape-rendering="geometricPrecision"/>`);
+        if (Core.pilotAt(r, c)) p.push(`<circle cx="${x + 0.5}" cy="${y + 0.5}" r=".27" fill="none" stroke="#fff" stroke-width=".1" shape-rendering="geometricPrecision"/>`);
+      }
+    }
+    for (const key of outline) {
+      const [r, c] = key.split(',').map(Number);
+      p.push(`<rect x="${c + 1.07}" y="${r + 1.07}" width=".86" height=".86" fill="none" stroke="#ffd84d" stroke-width=".16"/>`);
+    }
+    p.push('</svg>');
+    return p.join('');
+  }
+  function drawGrids() {
+    const outline = [new Set(), new Set()];
+    for (let k = 0; k < 6; k++) { const [g, r, c] = Core.cellOf(state.sel * 6 + k); outline[g].add(`${r},${c}`); }
+    $('g1').innerHTML = gridSvg(made.m1, 0, { outline: outline[0], label: 'Top grid, 6 rows of 16 coloured cells' });
+    $('g2').innerHTML = gridSvg(made.m2, 1, { outline: outline[1], label: 'Right grid, 6 rows of 16 coloured cells' });
+  }
+
+  function drawPoints() {
+    const count = (row, v) => row.filter((x) => x === v).length;
+    const body = el('tbody');
+    for (let y = 0; y < 6; y++) {
+      const a = made.m1[y], b = made.m2[y];
+      const terms = [[count(a, -1), count(b, 0)], [count(a, 0), count(b, 1)], [count(a, 1), count(b, -1)]];
+      body.append(el('tr', {}, el('td', {}, `Row ${y + 1}`), ...terms.map(([p, q]) => el('td', { class: 'num' }, `${p}×${q}`)), el('td', { class: 'num' }, el('b', {}, String(terms.reduce((n, [p, q]) => n + p * q, 0))))));
+    }
+    fill('rows', el('thead', {}, el('tr', {}, ...['', 'red×green', 'green×blue', 'blue×red', 'points'].map((t) => el('th', {}, t)))), body);
+    $('pointCount').textContent = made.points.length.toLocaleString('en-IN');
+    draw3d();
+  }
+
+  function draw3d() {
+    const canvas = $('c3d'), ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const ratio = Math.min(window.devicePixelRatio || 1, 2), w = canvas.clientWidth || 480, h = Math.round(w * 0.75);
+    if (canvas.width !== Math.round(w * ratio)) { canvas.width = Math.round(w * ratio); canvas.height = Math.round(h * ratio); }
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    const cos = Math.cos(state.spin), sin = Math.sin(state.spin), pitch = 0.42, cp = Math.cos(pitch), sp = Math.sin(pitch), k = w / 30;
+    // x: top grid columns, y: the shared rows (downwards), z: right grid columns.
+    const project = (x, y, z) => {
+      const dx = x - 8, dz = z - 8, dy = (y - 3) * 1.6;
+      const rx = dx * cos - dz * sin, rz = dx * sin + dz * cos;
+      return [w / 2 + rx * k, h / 2 + (dy * cp + rz * sp) * k, rz * cp - dy * sp];
+    };
+    const quad = (pts, colour, alpha) => { ctx.globalAlpha = alpha; ctx.fillStyle = colour; ctx.beginPath(); pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath(); ctx.fill(); };
+    // The two walls stand at the far sides of the box, whichever way it is turned.
+    const wallZ = cos > 0 ? 0 : 16, wallX = sin > 0 ? 0 : 16;
+    for (let y = 0; y < 6; y++) {
+      for (let c = 0; c < 16; c++) {
+        quad([project(c, y, wallZ), project(c + 1, y, wallZ), project(c + 1, y + 1, wallZ), project(c, y + 1, wallZ)], INK[made.m1[y][c]], 0.9);
+        quad([project(wallX, y, c), project(wallX, y, c + 1), project(wallX, y + 1, c + 1), project(wallX, y + 1, c)], INK[made.m2[y][c]], 0.9);
+      }
+    }
+    const depth = [null, cssVar('--d1') || '#b98900', cssVar('--d2') || '#d4267a', cssVar('--d3') || '#0095c8'];
+    const dots = made.points.map(([x, y, z, d]) => [...project(x + 0.5, y + 0.5, z + 0.5), d]).sort((a, b) => a[2] - b[2]);
+    for (const [px, py, , d] of dots) { ctx.globalAlpha = 0.85; ctx.fillStyle = depth[d]; ctx.beginPath(); ctx.arc(px, py, Math.max(1.6, k * 0.17), 0, 7); ctx.fill(); }
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = cssVar('--soft') || '#666';
+    ctx.font = '600 11px "Cascadia Mono", Consolas, monospace';
+    const tag = (text, x, y, z) => { const [px, py] = project(x, y, z); ctx.textAlign = 'center'; ctx.fillText(text, px, py); };
+    tag('TOP GRID', 8, -0.7, wallZ);
+    tag('RIGHT GRID', wallX, -0.7, 8);
+  }
+
+  function drawSeed() {
+    const n = made.points.length;
+    const part = (lab, val) => el('div', {}, el('span', { class: 'row-lab', style: 'display:block;margin:0 0 2px' }, lab), el('span', { class: 'mono' }, val));
+    const plus = () => el('div', { class: 'op', 'aria-hidden': 'true' }, '+');
+    fill('serial',
+      part('Format name', '5 bytes'), plus(), part('Grid sizes', '3 bytes'), plus(), part('Every cell colour', '192 bytes'), plus(),
+      part('Point count', '4 bytes'), plus(), part(`${n.toLocaleString('en-IN')} points × 4`, `${(n * 4).toLocaleString('en-IN')} bytes`),
+      el('div', { class: 'op', 'aria-hidden': 'true' }, '='), part('In all', `${made.serial.length.toLocaleString('en-IN')} bytes`));
+    fill('seed', made.words.map((word) => el('span', {}, word.toString(16).padStart(8, '0').toUpperCase())));
+  }
+
+  function put(canvas, side, pixel) {
+    canvas.width = side; canvas.height = side;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const img = ctx.createImageData(side, side);
+    for (let i = 0; i < side * side; i++) { const [r, g, b] = pixel(i); img.data[i * 4] = r; img.data[i * 4 + 1] = g; img.data[i * 4 + 2] = b; img.data[i * 4 + 3] = 255; }
+    ctx.putImageData(img, 0, 0);
+  }
+  function putRgba(canvas, side, rgba) {
+    canvas.width = side; canvas.height = side;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    const img = ctx.createImageData(side, side);
+    img.data.set(rgba);
+    ctx.putImageData(img, 0, 0);
+    return ctx;
+  }
+  function drawPattern() {
+    const p = made.pattern;
+    put($('layerStripes'), 512, (i) => { const v = p.grating[i % 512]; return [v, v, v]; });
+    put($('layerBlocks'), 32, (i) => { const v = p.blockValues[i]; return [v, v, v]; });
+    put($('layerPattern'), 512, (i) => [p.rgb[i * 3], p.rgb[i * 3 + 1], p.rgb[i * 3 + 2]]);
+    $('capStripes').textContent = `Stripes that squeeze and stretch: about ${p.baseFreq.toFixed(1)} across, squeezed ${p.modFreq.toFixed(1)} times.`;
+    putRgba($('labelCanvas'), Sim.SIZE, Sim.renderLabel(made.m1, made.m2, p));
+  }
+
+  // ── Part B: the scan ──
+  function runScan() {
+    const printed = state.forged ? made.forged : made;
+    const overrides = new Map();
+    made.order.slice(0, state.damage).forEach((n, k) => {
+      const [g, r, c] = Core.cellOf(n), now = (g ? printed.m2 : printed.m1)[r][c];
+      overrides.set(`${g},${r},${c}`, Sim.INK[((now + 1 + made.turn[k]) % 3) - 1]);
+    });
+    made.order.slice(state.damage, state.damage + state.glare).forEach((n) => { const [g, r, c] = Core.cellOf(n); overrides.set(`${g},${r},${c}`, Sim.GLARE_INK); });
+    const toPhoto = Sim.homography(Sim.SHEET, Sim.photoQuad(state.tilt, PHOTO));
+    const photo = Sim.renderPhoto(Sim.renderLabel(printed.m1, printed.m2, printed.pattern, overrides), toPhoto, PHOTO, state.blur);
+    const read = Sim.readGrids(photo, toPhoto, Core.PILOTS);
+    scan = { printed, toPhoto, photo, read, decoded: null, error: null, trace: null, fit: null, cap: null, ref: null };
+    if (read.status !== 'ok') return;
+    try {
+      scan.decoded = Core.decodeGrids(read.grids[0], read.grids[1], (v) => (v === 1 ? KEY : null), read.weak);
+      scan.trace = scan.decoded.trace;
+    } catch (e) {
+      if (!e.reason) throw e;
+      scan.error = e; scan.trace = e.trace || null;
+      return;
+    }
+    scan.seedMatches = Core.hex(Core.matrixSeed(scan.decoded.m1, scan.decoded.m2, KEY)) === Core.hex(made.seed);
+    scan.cap = Sim.straighten(photo, toPhoto);
+    scan.ref = Sim.reference(made.pattern);
+    scan.fit = Sim.blurFit(scan.cap.grey, scan.ref.grey, (Core.BLOCK * Sim.FIT_SIDE) / Core.PATTERN);
+  }
+
+  function drawPhoto() {
+    const ctx = putRgba($('photo'), PHOTO, scan.photo.rgba);
+    if (!ctx) return;
+    const outline = ([x, y, w, h]) => {
+      const pts = [[x, y], [x + w, y], [x + w, y + h], [x, y + h]].map(([px, py]) => Sim.apply(scan.toPhoto, px + Sim.MARGIN, py + Sim.MARGIN));
+      ctx.beginPath(); pts.forEach(([px, py], i) => (i ? ctx.lineTo(px, py) : ctx.moveTo(px, py))); ctx.closePath();
+      ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(21,23,28,.75)'; ctx.stroke();
+      ctx.lineWidth = 2.5; ctx.strokeStyle = '#ffd84d'; ctx.stroke();
+    };
+    ctx.lineJoin = 'round';
+    outline(Sim.TOP); outline(Sim.RIGHT);
+    ctx.setLineDash([10, 7]); outline(Sim.PAT); ctx.setLineDash([]);
+  }
+
+  const stat = (value, label) => el('div', {}, el('b', {}, value), label);
+  function drawRead() {
+    const { read, printed } = scan;
+    let wrong = 0;
+    const shown = [printed.m1, printed.m2].map((truth, g) => {
+      const marks = new Map();
+      const grid = read.grids ? read.grids[g] : truth.map((row) => row.map(() => null));
+      for (let r = 0; r < 6; r++) for (let c = 0; c < 16; c++) {
+        if (grid[r][c] === null) marks.set(`${r},${c}`, 'unread');
+        else if (grid[r][c] !== truth[r][c]) { marks.set(`${r},${c}`, 'wrong'); wrong++; }
+        else if (read.weak.has(`${g},${r},${c}`)) marks.set(`${r},${c}`, 'weak');
+      }
+      if (!marks.size) marks.set('none', 'none');             // keeps the hatch id apart from step 4's
+      return gridSvg(grid, g, { marks, label: `${g ? 'Right' : 'Top'} grid as read from the photo` });
+    });
+    $('r1').innerHTML = shown[0];
+    $('r2').innerHTML = shown[1];
+    fill('readStats',
+      stat(read.pxPerCell.toFixed(1), 'photo pixels per cell'), stat(String(read.unread), 'cells left unread'),
+      stat(String(wrong), 'cells read wrong'), stat(String(read.weak.size), 'cells only just read'),
+      stat(read.separation.toFixed(2), 'gap between the three colours'));
+  }
+
+  function drawRepair() {
+    const t = scan.trace;
+    if (!t) return fill('repair', el('p', { class: 'muted', style: 'margin:0' }, 'Not reached: the colours could not be read, so there are no cells to turn into bytes.'));
+    const asRead = t.bytes.map((b, i) => el('span', {
+      class: `byte ${b.state === 'missing' ? 'missing' : 'plain'}`, title: `Byte ${i + 1}: ${b.state === 'missing' ? 'missing' : b.state === 'shaky' ? 'read from a weak cell' : 'read'}`,
+    }, b.state === 'missing' ? '··' : hex2(b.value)));
+    const kids = [el('div', { class: 'row-lab' }, 'As read from the cells'), el('div', { class: 'bytes' }, asRead)];
+    if (t.fixed) {
+      const changed = t.fixed.map((b, i) => t.bytes[i].state === 'missing' || t.bytes[i].value !== b);
+      kids.push(el('div', { class: 'row-lab' }, 'After repair'),
+        el('div', { class: 'bytes' }, t.fixed.map((b, i) => el('span', { class: `byte ${changed[i] ? 'fixed' : 'plain'}` }, hex2(b)))));
+      const wrongBytes = t.wrong.length, missing = t.erased.length;
+      kids.push(el('div', { class: 'stats' },
+        stat(String(wrongBytes), 'wrong bytes found and corrected'), stat(String(missing), 'missing bytes filled in'),
+        stat(`${2 * wrongBytes + missing} of 23`, 'repair budget used (2 × wrong + missing)')));
+      if (changed.some(Boolean)) kids.push(el('div', { class: 'key' }, el('span', {}, el('span', { class: 'byte fixed' }, '··'), 'rebuilt by the repair data'), el('span', {}, el('span', { class: 'byte missing' }, '··'), 'missing')));
+    } else {
+      kids.push(el('div', { class: 'stats' }, stat(String(t.missing.length), 'bytes missing'), stat('over 23', 'repair budget needed')),
+        el('p', { class: 'cap' }, el('b', {}, 'Too much is wrong or missing. '), 'The repair data cannot rebuild the number, and the server does not guess. It asks for another photo.'));
+    }
+    fill('repair', kids);
+  }
+
+  /** The bytes were rebuilt, but they are not a label this key made. */
+  const notOurs = () => Boolean(scan.error) && ['bad_tag', 'unknown_key', 'unknown_profile'].includes(scan.error.reason);
+  const check = (state_, title, text) => el('li', {}, el('span', { class: `pill ${state_}` }, { pass: 'pass', stop: 'stop', skip: '–' }[state_]), el('div', {}, el('b', {}, title), el('br'), text));
+  function drawTrust() {
+    const d = scan.decoded;
+    if (!d && !notOurs()) return fill('trust', check('skip', 'Not reached', 'The label number could not be rebuilt, so there is nothing to check yet.'));
+    if (!d) {
+      return fill('trust',
+        check('stop', 'Signature', 'The 2 signature bytes do not match what the secret key gives for this number. These grids were not made by this system.'),
+        check('skip', 'Registry', 'Not reached.'), check('skip', 'Seed', 'Not reached.'));
+    }
+    const words = Core.patternWords(Core.matrixSeed(d.m1, d.m2, KEY));
+    fill('trust',
+      check('pass', 'Signature', `The 2 signature bytes match the secret key for number ${d.labelId.toLocaleString('en-IN')}. Only the server could have made them.`),
+      check('pass', 'Registry', 'This number was issued, as a colour-matrix label, with this key version. On the real server this is a database lookup; on this page the registry holds just this one label.'),
+      check(scan.seedMatches ? 'pass' : 'stop', 'Seed', el('span', {}, 'Rebuilt from the issued grids: ', el('span', { class: 'mono' }, words.slice(0, 2).map((x) => x.toString(16).padStart(8, '0').toUpperCase()).join(' ') + ' …'), '. Its fingerprint matches the one stored when the label was made.')));
+  }
+
+  function drawStraight() {
+    const on = Boolean(scan.cap);
+    $('straight').style.display = on ? '' : 'none';
+    $('straightNote').textContent = on
+      ? 'Shown here at 256 × 256, the size the sharpness check works at. The fine nudge by the round markers is not simulated on this page: the photo is made here, so the corners are already exact.'
+      : 'Not reached: without a trusted label number the server has no seed, so it has no pattern to compare with.';
+    if (!on) return;
+    putRgba($('capCanvas'), scan.cap.side, scan.cap.rgba);
+    putRgba($('refCanvas'), scan.ref.side, scan.ref.rgba);
+  }
+
+  function drawChart() {
+    const canvas = $('chart'), ctx = canvas.getContext('2d');
+    const fit = scan.fit;
+    fill('fitStats', ...(fit ? [
+      stat(fit.blurBlocks.toFixed(3), 'blur, in blocks (limit 0.30)'), stat(fit.fit.toFixed(2), 'best match (at least 0.50)'),
+      stat(fit.unclear ? 'take it again' : 'sharp enough', 'result'),
+    ] : [el('div', {}, 'Not reached.')]));
+    if (!ctx) return;
+    const ratio = Math.min(window.devicePixelRatio || 1, 2), w = canvas.clientWidth || 640, h = Math.round((w * 7) / 16);
+    canvas.width = Math.round(w * ratio); canvas.height = Math.round(h * ratio);
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    const ink = cssVar('--ink') || '#15171c', soft = cssVar('--soft') || '#666', rule = cssVar('--rule') || 'rgba(0,0,0,.2)', hi = cssVar('--hi') || '#ffd84d';
+    const left = 44, right = w - 14, top = 14, bottom = h - 34;
+    const X = (blocks) => left + (blocks / 0.9) * (right - left), Y = (v) => bottom - Math.max(0, Math.min(1, v)) * (bottom - top);
+    ctx.font = '11px "Cascadia Mono", Consolas, monospace';
+    // The zone where a photo is judged: blur up to 0.30 blocks, match from 0.50.
+    ctx.fillStyle = hi; ctx.globalAlpha = 0.28; ctx.fillRect(X(0), Y(1), X(Sim.MAX_BLUR_BLOCKS) - X(0), Y(Sim.MIN_FIT) - Y(1)); ctx.globalAlpha = 1;
+    ctx.strokeStyle = rule; ctx.lineWidth = 1; ctx.fillStyle = soft;
+    ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+    for (const v of [0, 0.5, 1]) { ctx.beginPath(); ctx.moveTo(left, Y(v)); ctx.lineTo(right, Y(v)); ctx.stroke(); ctx.fillText(v.toFixed(1), left - 8, Y(v)); }
+    ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+    for (const b of [0, 0.3, 0.6, 0.9]) { ctx.fillText(b.toFixed(1), X(b), bottom + 6); }
+    ctx.fillText('blur added to the reference, in blocks', (left + right) / 2, bottom + 20);
+    ctx.strokeStyle = ink; ctx.setLineDash([4, 4]);
+    ctx.beginPath(); ctx.moveTo(X(Sim.MAX_BLUR_BLOCKS), top); ctx.lineTo(X(Sim.MAX_BLUR_BLOCKS), bottom); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.fillStyle = ink;
+    ctx.fillText('judged', X(0) + 6, Y(Sim.MIN_FIT) - 16);
+    if (!fit) return;
+    ctx.strokeStyle = ink; ctx.lineWidth = 2; ctx.beginPath();
+    fit.curve.forEach((p, i) => (i ? ctx.lineTo(X(p.blocks), Y(p.fit)) : ctx.moveTo(X(p.blocks), Y(p.fit))));
+    ctx.stroke();
+    ctx.fillStyle = ink; ctx.beginPath(); ctx.arc(X(fit.blurBlocks), Y(fit.fit), 6, 0, 7); ctx.fill();
+    ctx.strokeStyle = cssVar('--plate') || '#fff'; ctx.lineWidth = 2; ctx.stroke();
+    // A drop line from the best match to the blur axis; the numbers themselves are in the row under the chart.
+    ctx.strokeStyle = ink; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(X(fit.blurBlocks), Y(fit.fit) + 8); ctx.lineTo(X(fit.blurBlocks), bottom); ctx.stroke();
+  }
+
+  function drawAnswer() {
+    const { read, decoded, fit } = scan;
+    const gates = [
+      ['Both grids found and their colours read', read.status === 'ok', read.status === 'colour_missing' ? 'not confirmed' : 'retake'],
+      ['Label number rebuilt from the cells', Boolean(decoded) || notOurs(), 'retake'],
+      ['Signature made with the secret key', Boolean(decoded), 'not registered'],
+      ['Number is in the registry, and the seed fingerprint matches', Boolean(decoded) && scan.seedMatches, 'not registered'],
+      ['Pattern sharp enough to judge', Boolean(fit) && !fit.unclear, 'retake'],
+    ];
+    const failed = gates.findIndex((gate) => !gate[1]);
+    fill('gates', gates.map(([title, ok], i) => check(failed === -1 || i < failed ? 'pass' : i === failed ? 'stop' : 'skip', title, failed !== -1 && i > failed ? 'Not reached.' : ok ? 'Passed.' : 'The scan stops here.')));
+    const outcome = failed === -1 ? 'go' : gates[failed][2];
+    const text = {
+      retake: ['Take the photo again', 'Nothing is recorded and no verdict is given. The phone shows a short hint: hold still, move closer, or add light. After two failed tries it offers the phone\'s own camera app.'],
+      'not registered': ['Not registered', 'The grids read cleanly, but they do not belong to any label this system issued. A copy made by someone without the key ends here, however well it is printed.'],
+      'not confirmed': ['Not confirmed', 'The grids show no colour at all, as a black-and-white copy would.'],
+      go: ['Goes on to the copy check', 'The label is one this system issued and the photo is sharp. The server now compares the photo\'s pattern with the redrawn one in four ways (fine stripes, colour, overall match, edges) and adds them into one score. A high score answers "registered". A low one answers "not confirmed".'],
+    }[outcome];
+    fill('answer', el('div', { class: `answer ${outcome === 'retake' ? 'retake' : outcome === 'go' ? 'go' : ''}` },
+      el('div', { class: 'what' }, text[0]), el('p', {}, text[1]),
+      outcome === 'go' ? el('p', {}, 'The copy score is not simulated here. It depends on how real ink, paper and a real camera lens behave, and the pass mark still has to be set by testing real prints against real photocopies.') : null));
+  }
+
+  // ── Wiring ──
+  function drawScan() { runScan(); drawPhoto(); drawRead(); drawRepair(); drawTrust(); drawStraight(); drawChart(); drawAnswer(); }
+  function drawAll() { make(); drawBytes(); drawPick(); drawGrids(); drawPoints(); drawSeed(); drawPattern(); drawScan(); }
+
+  let timer = 0;
+  const later = (fn, ms) => { clearTimeout(timer); timer = setTimeout(fn, ms); };
+  const controls = { tilt: (v) => `${Math.round(v * 100)}%`, blur: (v) => `${v.toFixed(2)} px`, damage: (v) => String(v), glare: (v) => String(v) };
+  function syncControls() {
+    for (const [name, show] of Object.entries(controls)) { $(name).value = String(state[name]); $(`${name}Out`).textContent = show(state[name]); }
+    $('forged').checked = state.forged;
+  }
+  for (const name of Object.keys(controls)) {
+    $(name).addEventListener('input', (event) => { state[name] = Number(event.target.value); $(`${name}Out`).textContent = controls[name](state[name]); later(drawScan, 90); });
+  }
+  $('forged').addEventListener('change', (event) => { state.forged = event.target.checked; drawScan(); });
+  const PRESETS = {
+    clean: { tilt: 0.25, blur: 0.5, damage: 0, glare: 0, forged: false },
+    blurry: { tilt: 0.4, blur: 4, damage: 0, glare: 0, forged: false },
+    scratched: { tilt: 0.5, blur: 1, damage: 8, glare: 8, forged: false },
+    wrecked: { tilt: 0.5, blur: 1, damage: 40, glare: 12, forged: false },
+  };
+  document.querySelectorAll('[data-preset]').forEach((button) => button.addEventListener('click', () => { Object.assign(state, PRESETS[button.dataset.preset]); syncControls(); drawScan(); }));
+
+  const idInput = $('labelId');
+  const setId = (value) => {
+    const id = Math.min(2147483647, Math.max(0, Math.floor(Number(value) || 0)));
+    if (id === state.id && made) return;
+    state.id = id; drawAll();
+  };
+  idInput.addEventListener('input', () => later(() => setId(idInput.value), 250));
+  idInput.addEventListener('change', () => { setId(idInput.value); idInput.value = String(state.id); });
+  $('random').addEventListener('click', () => { idInput.value = String(Math.floor(Math.random() * 2147483647)); setId(idInput.value); });
+
+  // The 3D view turns by dragging, or with the arrow keys.
+  const c3d = $('c3d');
+  c3d.tabIndex = 0;
+  let dragX = null;
+  c3d.addEventListener('pointerdown', (event) => { dragX = event.clientX; if (c3d.setPointerCapture) c3d.setPointerCapture(event.pointerId); });
+  c3d.addEventListener('pointermove', (event) => { if (dragX === null) return; state.spin += (event.clientX - dragX) * 0.008; dragX = event.clientX; draw3d(); });
+  for (const type of ['pointerup', 'pointercancel']) c3d.addEventListener(type, () => { dragX = null; });
+  c3d.addEventListener('keydown', (event) => { if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return; state.spin += event.key === 'ArrowLeft' ? -0.12 : 0.12; draw3d(); event.preventDefault(); });
+
+  // Step dots.
+  const dots = $('dots');
+  for (let n = 1; n <= STEPS; n++) dots.append(el('a', { href: `#s${n}`, class: n === 9 ? 'sep' : '', 'aria-label': `Step ${n}` }, String(n).padStart(2, '0')));
+  if ('IntersectionObserver' in window) {
+    const seen = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        const n = Number(entry.target.id.slice(1));
+        dots.querySelectorAll('a').forEach((a, i) => a.classList.toggle('on', i + 1 === n));
+      }
+    }, { rootMargin: '-30% 0px -60% 0px' });
+    for (let n = 1; n <= STEPS; n++) if (n !== 9) seen.observe($(`s${n}`));
+  }
+
+  let resizeTimer = 0;
+  window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { if (made) { draw3d(); drawChart(); } }, 150); });
+  if (window.matchMedia) window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (made) { draw3d(); drawChart(); } });
+
+  syncControls();
+  drawAll();
+})();
+
+</script>
+</body>
+</html>

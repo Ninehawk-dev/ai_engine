@@ -15,7 +15,9 @@ package and gives it what it needs at startup.
 | `research/notes/` | Research write-ups and test reports. |
 | `research/experiments/` | Diagnostic and batch-test scripts. Not part of the package. |
 | `research/architecture/` | The research report and notes behind the system architecture. |
-| `docs/ENGINE_MAP.md` | A map of the engine code. |
+| `docs/ENGINE_FLOW.md` | How the engine works: features, how a label is made, and each step of a photo check. |
+| `docs/colour-matrix-flow.html` | Open in a browser: the colour-matrix steps run live, with a demo key and a simulated photo. |
+| `docs/ENGINE_MAP.md` | An older map of the first version of the engine code, kept for history. |
 
 ## Install and test
 
